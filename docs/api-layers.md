@@ -29,33 +29,53 @@ campos opcionais ou nulos conforme o domínio. O model não recebe objetos Expre
 não executa consultas e não converte erros em respostas HTTP. Consulte
 [`profile.ts`](../server/src/models/profile.ts).
 
-## Routes
+## Rotas da API
+
+O frontend acessa as rotas pelo prefixo `/api`, que o proxy de desenvolvimento
+remove antes de encaminhar a requisição ao Express.
+
+| Caminho no Express | Métodos | Acesso |
+| --- | --- | --- |
+| `/health` | GET | Público |
+| `/profile` | GET, POST, PATCH | Token Firebase |
+| `/combatants` | GET, POST | Token Firebase |
+| `/combatants/:id` | PUT, DELETE | Token Firebase |
+| `/combatants/:id/combats/count` | GET | Token Firebase |
+| `/combats` | GET, POST | Token Firebase |
+| `/combats/:id` | GET, PUT, DELETE | Token Firebase |
+
+O cadastro da conta e o login acontecem no frontend com o Firebase.
+`POST /profile` cria o perfil do jogo para a identidade autenticada.
 
 Em `server/src/routes`, crie um `Router`, associe os middlewares necessários e
-encaminhe cada método e caminho ao handler do controller. Não coloque validação,
-consultas, regras de negócio ou formatação de resposta na rota. Veja
-[`profile.ts`](../server/src/routes/profile.ts).
+importe os handlers do controller e associe cada método e caminho ao handler
+correspondente. Registre os grupos em
+[`routes/index.ts`](../server/src/routes/index.ts). A rota encaminha a requisição
+ao handler e passa o repositório recebido na configuração do grupo. Veja
+[`routes/profile.ts`](../server/src/routes/profile.ts).
 
 ## Controllers
 
-Em `server/src/controllers`, receba requisições, valide o conteúdo fornecido e
-extraia somente os dados permitidos. Chame o service usando a identidade obtida
-do middleware. Converta resultados e erros em status e mensagens HTTP sem expor
-detalhes internos. Não escreva SQL nem acesse diretamente o banco. A validação
-de nickname e data de nascimento em [`profile.ts`](../server/src/controllers/profile.ts)
-é o exemplo atual.
+Em `server/src/controllers`, encaminhe o corpo e os parâmetros da requisição
+ao service junto com a identidade obtida do middleware. Converta resultados e
+erros em status e mensagens HTTP sem expor detalhes internos.
 
 ## Services
 
-Em `server/src/services`, implemente e coordene a lógica necessária para a
-operação, usando models e repositories. O service não recebe `Request` ou
-`Response` e não determina status HTTP. A fábrica
-[`createProfileService`](../server/src/services/profile.ts) recebe o contrato
-do repository e expõe operações ao controller. Atualmente essas operações são
-simples delegações; regras de negócio futuras devem ser adicionadas aqui.
+Em `server/src/services`, valide os dados de entrada antes de consultar ou
+alterar os dados pelo repository. Exporte cada operação como uma função que
+recebe o contrato do repository, como em
+[`services/profile.ts`](../server/src/services/profile.ts). O service trabalha
+com os dados da operação e retorna resultados que o controller traduz para HTTP.
 O service de Firebase é uma integração separada utilizada pelo middleware.
 
 ## Repositories
+
+O model define o contrato e o repository fornece o objeto que o implementa.
+Por exemplo, a interface `Combatants` declara `list`, e
+[`repositories/combatants.ts`](../server/src/repositories/combatants.ts) exporta
+o objeto `combatants` com a função que consulta o Oracle. Quando o service chama
+`combatants.list(identity)`, executa a implementação do objeto que recebeu.
 
 Em `server/src/repositories`, concentre as consultas, parâmetros, mapeamento de
 resultados e persistência. Use parâmetros vinculados em SQL e feche conexões.
@@ -66,9 +86,9 @@ um comportamento existente que deve ser considerado ao alterá-lo. Veja
 
 ## Composição, erros e testes
 
-Monte as dependências no ponto de entrada, como em
-[`app.ts`](../server/src/app.ts): repository → service → controller → route.
-Use funções e fábricas com dependências explícitas para permitir testes isolados.
+Passe os repositories de [`app.ts`](../server/src/app.ts) para os routers.
+Cada rota passa seu repository ao handler, que o encaminha à função do service.
+Isso permite substituir os repositories em testes de `createApp`.
 O middleware de autenticação deve ser associado antes dos handlers protegidos.
 
 O controller transforma erros conhecidos em respostas adequadas e usa mensagens

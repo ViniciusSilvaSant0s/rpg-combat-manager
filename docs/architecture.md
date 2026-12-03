@@ -92,18 +92,17 @@ A API segue as seguintes camadas:
 
 | Camada | Responsabilidade |
 | --- | --- |
-| `routes` | Definir endpoints e encaminhar requisições aos controllers. |
-| `controllers` | Validar requisições, acionar services e preparar respostas HTTP. |
-| `services` | Implementar regras de negócio. |
+| `routes` | Registrar os grupos em `routes/index.ts` e associar cada endpoint ao seu handler. |
+| `controllers` | Encaminhar a entrada e a identidade aos services e traduzir o resultado para HTTP. |
+| `services` | Validar e normalizar a entrada, aplicar regras de negócio e acionar os repositories. |
 | `repositories` | Acessar e persistir dados. |
 | `models` | Definir entidades e estruturas do domínio. |
 
-O fluxo esperado é: a rota encaminha a requisição ao controller, o controller
-delega a regra de negócio a um service, e o service usa repositories e models
-quando necessário. Cada camada deve manter sua responsabilidade, sem pular
-diretamente para preocupações de outra camada.
-
-No fluxo de perfil, a composição é feita em `server/src/app.ts`:
+O [`app.ts`](../server/src/app.ts) configura o Express, registra o health check
+e passa os repositórios e o middleware de autenticação ao roteador principal.
+Cada grupo importa seus handlers por nome. Controllers e services exportam
+funções independentes, e os testes podem fornecer repositórios substitutos
+por meio de `createApp`.
 
 ```mermaid
 flowchart LR
@@ -153,12 +152,17 @@ adicionados documentos específicos, como `frontend-architecture.md` ou
 
 ### Autenticação e persistência
 
-O frontend usa Firebase Authentication para e-mail/senha e Google. A API
-valida o ID token Bearer com Firebase Admin e usa o UID verificado para acessar
-o perfil no Oracle por node-oracledb Thin. O cadastro exige perfil com nickname
-e data de nascimento; para senha, também exige e-mail verificado. A API fornece
-GET, POST e PATCH em `/profile` para o próprio usuário. O health check não
-verifica as dependências externas.
+O frontend cadastra e autentica usuários pelo SDK do Firebase, com e-mail e
+senha ou Google. A SPA obtém o ID token com `getIdToken()` e o envia como Bearer
+às rotas protegidas. O SDK gerencia a renovação. O middleware da API valida o
+token com Firebase Admin, exige e-mail verificado para login com senha e
+disponibiliza a identidade em `res.locals.identity`.
+
+Os repositórios usam o UID verificado para consultar os dados do usuário no
+Oracle por meio do node-oracledb em modo Thin. A API oferece GET, POST e PATCH
+em `/profile` para consultar, criar e atualizar o perfil do próprio usuário.
+O perfil guarda o nickname e a data de nascimento. O health check verifica o
+processo HTTP.
 
 Combates autenticados são persistidos por usuário com participações independentes
 das fichas. Cada alteração é salva com uma versão para detectar alterações

@@ -45,9 +45,11 @@ API valida o ID token com Firebase Admin e usa o identificador do projeto; ela
 não precisa de chave de conta de serviço para a validação normal do token. O
 health check verifica apenas o processo HTTP, não Firebase ou Oracle.
 
-O frontend envia o token como Bearer para consultar e salvar `/api/profile`.
-O nickname deve ter de 3 a 20 letras ASCII, números ou sublinhado. O cadastro
-exige data de nascimento e, para e-mail/senha, a confirmação do e-mail.
+O frontend realiza o cadastro e o login pelo SDK do Firebase. Para consultar
+e salvar `/api/profile`, ele obtém o ID token com `getIdToken()` e o envia como
+Bearer. O SDK renova o token quando necessário. O perfil do jogo exige nickname
+de 3 a 20 letras ASCII, números ou sublinhado e data de nascimento. Para login
+com senha, a API exige a confirmação do e-mail.
 
 Usuários autenticados podem cadastrar fichas e combates próprios. Cada inclusão
 de ficha em um combate mantém vida atual, vida adicional, iniciativa e condições
@@ -56,6 +58,13 @@ de desfazer dura apenas enquanto a tela de combate está aberta. Se outra sessã
 alterar o mesmo combate, a aplicação informa o conflito e permite carregar o
 estado salvo. A migration V3 precisa estar aplicada para disponibilizar os
 combates e as operações de atualização e exclusão de fichas vinculadas.
+
+## Documentação técnica
+
+- [Arquitetura do projeto](docs/architecture.md)
+- [Rotas e camadas da API](docs/api-layers.md)
+- [Frontend e cliente HTTP](rcm-front/README.md)
+
 ## Migrations do banco
 
 O Flyway roda somente mediante comando explícito. Configure `FLYWAY_URL` com a

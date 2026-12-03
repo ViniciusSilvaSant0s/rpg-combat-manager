@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validProfile } from '../src/controllers/profile.js';
+import { validProfile } from '../src/services/profile.js';
 describe('profile validation', () => {
   it('rejects impossible, future and non-calendar dates', () => {
     for (const birthDate of ['2023-02-29', '9999-01-01', '0000-01-01', '2000-1-1']) {

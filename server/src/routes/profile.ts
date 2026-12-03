@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import type { RequestHandler } from 'express';
-import type { createProfileController } from '../controllers/profile.js';
+import { find, create, update } from '../controllers/profile.js';
+import type { Profiles } from '../models/profile.js';
 
-export function profileRouter(authenticate: RequestHandler, controller: ReturnType<typeof createProfileController>) {
+export function profileRouter(authenticate: RequestHandler, profile: Profiles) {
   const router = Router();
   router.use(authenticate);
-  router.get('/', controller.find);
-  router.post('/', controller.create);
-  router.patch('/', controller.update);
+  router.get('/', (req, res) => find(profile, req, res));
+  router.post('/', (req, res) => create(profile, req, res));
+  router.patch('/', (req, res) => update(profile, req, res));
   return router;
 }
