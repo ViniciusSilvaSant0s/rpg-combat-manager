@@ -18,7 +18,7 @@ it('shows all upcoming combatants in the same horizontal list as quick combat', 
   expect(screen.queryByRole('button', { name: 'Próximos →' })).not.toBeInTheDocument()
 })
 it('creates a titled combat and opens its preparation', async () => {
-  vi.mocked(combatsService.create).mockResolvedValue({ id: 1, title: 'Floresta', description: null, started: false, version: 1, currentParticipantId: null, participants: [] })
+  vi.mocked(combatsService.create).mockResolvedValue({ id: '00000000-0000-4000-8000-000000000001', title: 'Floresta', description: null, started: false, version: 1, currentParticipantId: null, participants: [] })
   render(<SavedCombatsScreen onBack={() => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: /criar combate/i }))
   fireEvent.change(screen.getByLabelText(/título/i), { target: { value: 'Floresta' } })
@@ -36,9 +36,9 @@ it('closes the creation dialog with Escape and returns focus to its trigger', as
   expect(trigger).toHaveFocus()
 })
 it('adds repeated combatants with independent full health and saves changes', async () => {
-  const combat = { id: 1, title: 'Floresta', description: null, started: false, version: 1, currentParticipantId: null, participants: [] }
+  const combat = { id: '00000000-0000-4000-8000-000000000001', title: 'Floresta', description: null, started: false, version: 1, currentParticipantId: null, participants: [] }
   vi.mocked(combatsService.list).mockResolvedValue([combat])
-  vi.mocked(combatantsService.list).mockResolvedValue([{ id: 4, name: 'Goblin', type: 'npc', characterId: null, maximumHitPoints: 7, armorClass: 13 }])
+  vi.mocked(combatantsService.list).mockResolvedValue([{ id: '00000000-0000-4000-8000-000000000004', name: 'Goblin', type: 'npc', characterId: null, maximumHitPoints: 7, armorClass: 13 }])
   vi.mocked(combatsService.update).mockImplementation(async item => ({ ...item, version: item.version + 1 }))
   render(<SavedCombatsScreen onBack={() => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Abrir' }))
@@ -58,8 +58,8 @@ it('adds repeated combatants with independent full health and saves changes', as
   expect(saved.participants[0].id).not.toBe(saved.participants[1].id)
 })
 it('shows each selectable combatant as a card with its character and stat icons', async () => {
-  vi.mocked(combatsService.list).mockResolvedValue([{ id: 1, title: 'Floresta', description: null, started: false, version: 1, currentParticipantId: null, participants: [] }])
-  vi.mocked(combatantsService.list).mockResolvedValue([{ id: 4, name: 'Aria', type: 'player', characterId: 'character-1', maximumHitPoints: 20, armorClass: 15 }])
+  vi.mocked(combatsService.list).mockResolvedValue([{ id: '00000000-0000-4000-8000-000000000001', title: 'Floresta', description: null, started: false, version: 1, currentParticipantId: null, participants: [] }])
+  vi.mocked(combatantsService.list).mockResolvedValue([{ id: '00000000-0000-4000-8000-000000000004', name: 'Aria', type: 'player', characterId: 'character-1', maximumHitPoints: 20, armorClass: 15 }])
   render(<SavedCombatsScreen onBack={() => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Abrir' }))
   fireEvent.click(screen.getByRole('button', { name: /adicionar combatente/i }))
@@ -69,10 +69,10 @@ it('shows each selectable combatant as a card with its character and stat icons'
   expect(card).toHaveTextContent('Jogador')
 })
 it('selects multiple combatants, allows deselection, and adds them together', async () => {
-  vi.mocked(combatsService.list).mockResolvedValue([{ id: 1, title: 'Floresta', description: null, started: false, version: 1, currentParticipantId: null, participants: [] }])
+  vi.mocked(combatsService.list).mockResolvedValue([{ id: '00000000-0000-4000-8000-000000000001', title: 'Floresta', description: null, started: false, version: 1, currentParticipantId: null, participants: [] }])
   vi.mocked(combatantsService.list).mockResolvedValue([
-    { id: 4, name: 'Aria', type: 'player', characterId: null, maximumHitPoints: 20, armorClass: 15 },
-    { id: 5, name: 'Goblin', type: 'npc', characterId: null, maximumHitPoints: 7, armorClass: 13 },
+    { id: '00000000-0000-4000-8000-000000000004', name: 'Aria', type: 'player', characterId: null, maximumHitPoints: 20, armorClass: 15 },
+    { id: '00000000-0000-4000-8000-000000000005', name: 'Goblin', type: 'npc', characterId: null, maximumHitPoints: 7, armorClass: 13 },
   ])
   vi.mocked(combatsService.update).mockImplementation(async item => ({ ...item, version: item.version + 1 }))
   render(<SavedCombatsScreen onBack={() => {}} />)
@@ -92,12 +92,12 @@ it('selects multiple combatants, allows deselection, and adds them together', as
   expect(combatsService.update).not.toHaveBeenCalled()
   fireEvent.click(confirm)
   await waitFor(() => expect(combatsService.update).toHaveBeenCalledTimes(1))
-  expect(vi.mocked(combatsService.update).mock.calls[0][0].participants.map(p => [p.combatantId, p.currentHitPoints, p.conditions])).toEqual([[5, 7, []], [4, 20, []]])
+  expect(vi.mocked(combatsService.update).mock.calls[0][0].participants.map(p => [p.combatantId, p.currentHitPoints, p.conditions])).toEqual([['00000000-0000-4000-8000-000000000005', 7, []], ['00000000-0000-4000-8000-000000000004', 20, []]])
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 it('discards selections on cancel and starts the next selection empty', async () => {
-  vi.mocked(combatsService.list).mockResolvedValue([{ id: 1, title: 'Floresta', description: null, started: false, version: 1, currentParticipantId: null, participants: [] }])
-  vi.mocked(combatantsService.list).mockResolvedValue([{ id: 4, name: 'Aria', type: 'player', characterId: null, maximumHitPoints: 20, armorClass: 15 }])
+  vi.mocked(combatsService.list).mockResolvedValue([{ id: '00000000-0000-4000-8000-000000000001', title: 'Floresta', description: null, started: false, version: 1, currentParticipantId: null, participants: [] }])
+  vi.mocked(combatantsService.list).mockResolvedValue([{ id: '00000000-0000-4000-8000-000000000004', name: 'Aria', type: 'player', characterId: null, maximumHitPoints: 20, armorClass: 15 }])
   render(<SavedCombatsScreen onBack={() => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Abrir' }))
   fireEvent.click(screen.getByRole('button', { name: /adicionar combatente/i }))
@@ -109,9 +109,9 @@ it('discards selections on cancel and starts the next selection empty', async ()
   expect(screen.getByRole('button', { name: 'Adicionar selecionados' })).toBeDisabled()
 })
 it('stops saving on a conflict and offers to reload the saved state', async () => {
-  const combat = { id: 1, title: 'Floresta', description: null, started: false, version: 1, currentParticipantId: null, participants: [] }
+  const combat = { id: '00000000-0000-4000-8000-000000000001', title: 'Floresta', description: null, started: false, version: 1, currentParticipantId: null, participants: [] }
   vi.mocked(combatsService.list).mockResolvedValue([combat])
-  vi.mocked(combatantsService.list).mockResolvedValue([{ id: 4, name: 'Goblin', type: 'npc', characterId: null, maximumHitPoints: 7, armorClass: 13 }])
+  vi.mocked(combatantsService.list).mockResolvedValue([{ id: '00000000-0000-4000-8000-000000000004', name: 'Goblin', type: 'npc', characterId: null, maximumHitPoints: 7, armorClass: 13 }])
   vi.mocked(combatsService.update).mockRejectedValue(new CombatConflict())
   vi.mocked(combatsService.get).mockResolvedValue({ ...combat, title: 'Atualizado', version: 2 })
   render(<SavedCombatsScreen onBack={() => {}} />)
@@ -121,17 +121,17 @@ it('stops saving on a conflict and offers to reload the saved state', async () =
   fireEvent.click(screen.getByRole('button', { name: 'Adicionar selecionados' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('outra sessão')
   fireEvent.click(screen.getByRole('button', { name: /carregar versão salva/i }))
-  await waitFor(() => expect(combatsService.get).toHaveBeenCalledWith(1))
+  await waitFor(() => expect(combatsService.get).toHaveBeenCalledWith('00000000-0000-4000-8000-000000000001'))
   await waitFor(() => expect(screen.getByLabelText(/título/i)).toHaveValue('Atualizado'))
 })
 it('restores the current turn after leaving and reopening a started combat', async () => {
-  let combat: import('./services/combats').SavedCombat = { id: 1, title: 'Floresta', description: null, started: true, version: 1, currentParticipantId: 10, participants: [
-    { id: 10, combatantId: 4, currentHitPoints: 5, additionalHitPoints: null, initiative: 15, naturalInitiative: null, conditions: [] },
-    { id: 11, combatantId: 5, currentHitPoints: 6, additionalHitPoints: null, initiative: 10, naturalInitiative: null, conditions: [] },
+  let combat: import('./services/combats').SavedCombat = { id: '00000000-0000-4000-8000-000000000001', title: 'Floresta', description: null, started: true, version: 1, currentParticipantId: '00000000-0000-4000-8000-000000000010', participants: [
+    { id: '00000000-0000-4000-8000-000000000010', combatantId: '00000000-0000-4000-8000-000000000004', currentHitPoints: 5, additionalHitPoints: null, initiative: 15, naturalInitiative: null, conditions: [] },
+    { id: '00000000-0000-4000-8000-000000000011', combatantId: '00000000-0000-4000-8000-000000000005', currentHitPoints: 6, additionalHitPoints: null, initiative: 10, naturalInitiative: null, conditions: [] },
   ] }
   vi.mocked(combatsService.list).mockImplementation(async () => [combat])
   vi.mocked(combatsService.update).mockImplementation(async item => { combat = { ...item, version: item.version + 1 }; return combat })
-  vi.mocked(combatantsService.list).mockResolvedValue([{ id: 4, name: 'Aria', type: 'player', characterId: null, maximumHitPoints: 10, armorClass: 15 }, { id: 5, name: 'Goblin', type: 'npc', characterId: null, maximumHitPoints: 7, armorClass: 13 }])
+  vi.mocked(combatantsService.list).mockResolvedValue([{ id: '00000000-0000-4000-8000-000000000004', name: 'Aria', type: 'player', characterId: null, maximumHitPoints: 10, armorClass: 15 }, { id: '00000000-0000-4000-8000-000000000005', name: 'Goblin', type: 'npc', characterId: null, maximumHitPoints: 7, armorClass: 13 }])
   render(<SavedCombatsScreen onBack={() => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Abrir' }))
   fireEvent.click(screen.getByRole('button', { name: 'Retomar combate' }))
@@ -142,7 +142,7 @@ it('restores the current turn after leaving and reopening a started combat', asy
   fireEvent.click(screen.getByRole('button', { name: 'Confirmar dano' }))
   await waitFor(() => expect(combat.participants[0].currentHitPoints).toBe(3))
   fireEvent.click(screen.getByRole('button', { name: 'Próximo Combatente' }))
-  await waitFor(() => expect(combat.currentParticipantId).toBe(11))
+  await waitFor(() => expect(combat.currentParticipantId).toBe('00000000-0000-4000-8000-000000000011'))
   fireEvent.click(screen.getByRole('button', { name: /gerenciar combate/i }))
   fireEvent.click(screen.getByRole('button', { name: /meus combates/i }))
   fireEvent.click(await screen.findByRole('button', { name: 'Abrir' }))
@@ -151,9 +151,9 @@ it('restores the current turn after leaving and reopening a started combat', asy
   expect(screen.getByLabelText('Próximos combatentes')).toHaveTextContent('PV: 3 / 10')
 })
 it('paginates conditions on the current combatant', async () => {
-  const combat: import('./services/combats').SavedCombat = { id: 1, title: 'Floresta', description: null, started: true, version: 1, currentParticipantId: 10, participants: [{ id: 10, combatantId: 4, currentHitPoints: 5, additionalHitPoints: null, initiative: 15, naturalInitiative: null, conditions: ['blinded', 'poisoned', 'prone', 'stunned'] }] }
+  const combat: import('./services/combats').SavedCombat = { id: '00000000-0000-4000-8000-000000000001', title: 'Floresta', description: null, started: true, version: 1, currentParticipantId: '00000000-0000-4000-8000-000000000010', participants: [{ id: '00000000-0000-4000-8000-000000000010', combatantId: '00000000-0000-4000-8000-000000000004', currentHitPoints: 5, additionalHitPoints: null, initiative: 15, naturalInitiative: null, conditions: ['blinded', 'poisoned', 'prone', 'stunned'] }] }
   vi.mocked(combatsService.list).mockResolvedValue([combat])
-  vi.mocked(combatantsService.list).mockResolvedValue([{ id: 4, name: 'Aria', type: 'player', characterId: null, maximumHitPoints: 10, armorClass: 15 }])
+  vi.mocked(combatantsService.list).mockResolvedValue([{ id: '00000000-0000-4000-8000-000000000004', name: 'Aria', type: 'player', characterId: null, maximumHitPoints: 10, armorClass: 15 }])
   render(<SavedCombatsScreen onBack={() => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Abrir' }))
   fireEvent.click(screen.getByRole('button', { name: 'Retomar combate' }))
@@ -162,7 +162,7 @@ it('paginates conditions on the current combatant', async () => {
   expect(screen.getByRole('button', { name: /remover Atordoado/i })).toBeInTheDocument()
 })
 it('serializes rapid edits with the version returned by the previous save', async () => {
-  const combat: import('./services/combats').SavedCombat = { id: 1, title: 'Floresta', description: null, started: false, version: 1, currentParticipantId: null, participants: [] }
+  const combat: import('./services/combats').SavedCombat = { id: '00000000-0000-4000-8000-000000000001', title: 'Floresta', description: null, started: false, version: 1, currentParticipantId: null, participants: [] }
   vi.mocked(combatsService.list).mockResolvedValue([combat])
   let finishFirst: ((value: typeof combat) => void) | undefined
   vi.mocked(combatsService.update).mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve })).mockImplementation(async item => ({ ...item, version: item.version + 1 }))

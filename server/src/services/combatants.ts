@@ -1,3 +1,4 @@
+import { parseUuid } from '../models/uuid.js';
 import type { Identity } from '../models/profile.js';
 import type { CombatantInput, Combatants } from '../models/combatant.js';
 
@@ -9,12 +10,6 @@ function validateCombatant(value: unknown): CombatantInput | null {
   return { name: v.name.trim(), type: v.type, characterId: v.characterId as string | null, maximumHitPoints: v.maximumHitPoints as number, armorClass: v.armorClass as number };
 }
 
-function parseId(value: unknown) {
-  if (typeof value !== 'string' && typeof value !== 'number') return null;
-  const id = Number(value);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
-}
-
 export function listCombatants(combatants: Combatants, identity: Identity) {
   return combatants.list(identity);
 }
@@ -24,7 +19,7 @@ export function hasProfile(combatants: Combatants, identity: Identity) {
 }
 
 export function countCombatantCombats(combatants: Combatants, identity: Identity, rawId: unknown) {
-  const id = parseId(rawId);
+  const id = parseUuid(rawId);
   if (id === null) return null;
   return combatants.countCombats(identity, id);
 }
@@ -38,13 +33,13 @@ export async function createCombatant(combatants: Combatants, identity: Identity
 export async function updateCombatant(combatants: Combatants, identity: Identity, rawId: unknown, body: unknown) {
   const input = validateCombatant(body);
   if (!input) return 'invalid-input' as const;
-  const id = parseId(rawId);
+  const id = parseUuid(rawId);
   if (id === null) return null;
   return combatants.update(identity, id, input);
 }
 
 export function removeCombatant(combatants: Combatants, identity: Identity, rawId: unknown) {
-  const id = parseId(rawId);
+  const id = parseUuid(rawId);
   if (id === null) return false;
   return combatants.delete(identity, id);
 }

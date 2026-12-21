@@ -7,31 +7,31 @@ describe('combatants API', () => {
   it('returns the number of distinct combats using a combatant', async () => {
     const combatants: any = { hasProfile: async () => true, countCombats: async () => 2 };
     const app = createApp({ verify: async token => ({ uid: token }), profiles: {} as any, combatants });
-    expect((await request(app).get('/combatants/3/combats/count').set('Authorization', 'Bearer alice')).body).toEqual({ count: 2 });
+    expect((await request(app).get('/combatants/00000000-0000-4000-8000-000000000003/combats/count').set('Authorization', 'Bearer alice')).body).toEqual({ count: 2 });
   });
   it('requires authentication and isolates records between accounts', async () => {
     const records = new Map<string, any[]>();
     const combatants = {
       hasProfile: async () => true,
       list: async (identity: Identity) => records.get(identity.uid) ?? [],
-      create: async (identity: Identity, input: any) => { const item = { ...input, id: 1 }; records.set(identity.uid, [item]); return item; },
-      update: async (identity: Identity, id: number, input: any) => { const item = records.get(identity.uid)?.find(x => x.id === id); if (!item) return null; Object.assign(item, input); return item; },
-      delete: async (identity: Identity, id: number) => { const found = records.get(identity.uid)?.some(x => x.id === id) ?? false; if (found) records.set(identity.uid, []); return found; },
+      create: async (identity: Identity, input: any) => { const item = { ...input, id: '00000000-0000-4000-8000-000000000001' }; records.set(identity.uid, [item]); return item; },
+      update: async (identity: Identity, id: string, input: any) => { const item = records.get(identity.uid)?.find(x => x.id === id); if (!item) return null; Object.assign(item, input); return item; },
+      delete: async (identity: Identity, id: string) => { const found = records.get(identity.uid)?.some(x => x.id === id) ?? false; if (found) records.set(identity.uid, []); return found; },
     };
-    const profiles: any = { find: async () => ({ id: 1 }), create: async () => null, update: async () => null };
+    const profiles: any = { find: async () => ({ id: '00000000-0000-4000-8000-000000000001' }), create: async () => null, update: async () => null };
     const app = createApp({ verify: async token => ({ uid: token }), profiles, combatants });
     expect((await request(app).get('/combatants')).status).toBe(401);
     const input = { name: 'Aria', type: 'player', characterId: null, maximumHitPoints: 12, armorClass: 15 };
     expect((await request(app).post('/combatants').set('Authorization', 'Bearer alice').send(input)).status).toBe(201);
     expect((await request(app).get('/combatants').set('Authorization', 'Bearer bob')).body).toEqual([]);
-    expect((await request(app).delete('/combatants/1').set('Authorization', 'Bearer bob')).status).toBe(404);
-    expect((await request(app).put('/combatants/1').set('Authorization', 'Bearer bob').send(input)).status).toBe(404);
+    expect((await request(app).delete('/combatants/00000000-0000-4000-8000-000000000001').set('Authorization', 'Bearer bob')).status).toBe(404);
+    expect((await request(app).put('/combatants/00000000-0000-4000-8000-000000000001').set('Authorization', 'Bearer bob').send(input)).status).toBe(404);
     expect((await request(app).post('/combatants').set('Authorization', 'Bearer alice').send({ ...input, name: ' ' })).status).toBe(400);
     expect((await request(app).post('/combatants').set('Authorization', 'Bearer alice').send({ ...input, characterId: 'character-6' })).status).toBe(400);
     expect((await request(app).post('/combatants').set('Authorization', 'Bearer alice').send({ ...input, armorClass: -1 })).status).toBe(400);
     const updated = { ...input, name: 'Aria nova' };
-    expect((await request(app).put('/combatants/1').set('Authorization', 'Bearer alice').send(updated)).body.name).toBe('Aria nova');
-    expect((await request(app).delete('/combatants/1').set('Authorization', 'Bearer alice')).status).toBe(204);
+    expect((await request(app).put('/combatants/00000000-0000-4000-8000-000000000001').set('Authorization', 'Bearer alice').send(updated)).body.name).toBe('Aria nova');
+    expect((await request(app).delete('/combatants/00000000-0000-4000-8000-000000000001').set('Authorization', 'Bearer alice')).status).toBe(204);
     expect((await request(app).get('/combatants').set('Authorization', 'Bearer alice')).body).toEqual([]);
   });
   it('lists without loading or synchronizing the profile separately and distinguishes missing profiles', async () => {
@@ -48,6 +48,6 @@ describe('combatants API', () => {
     const token = 'Bearer user';
     expect((await request(app).get('/combatants').set('Authorization', token)).status).toBe(500);
     expect((await request(app).post('/combatants').set('Authorization', token).send({})).status).toBe(404);
-    expect((await request(app).delete('/combatants/1').set('Authorization', token)).status).toBe(500);
+    expect((await request(app).delete('/combatants/00000000-0000-4000-8000-000000000001').set('Authorization', token)).status).toBe(500);
   });
 });

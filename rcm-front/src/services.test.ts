@@ -27,8 +27,8 @@ test('preserves status codes so profile screens can handle missing or conflictin
 test('deletes a combatant without attempting to parse an empty response', async () => {
   const fetchMock = vi.fn(async () => new Response(null, { status: 204 }))
   vi.stubGlobal('fetch', fetchMock)
-  await expect(combatantsService.remove(42)).resolves.toBeUndefined()
-  expect(fetchMock).toHaveBeenCalledWith('/api/combatants/42', {
+  await expect(combatantsService.remove('00000000-0000-4000-8000-000000000042')).resolves.toBeUndefined()
+  expect(fetchMock).toHaveBeenCalledWith('/api/combatants/00000000-0000-4000-8000-000000000042', {
     method: 'DELETE', headers: { Authorization: 'Bearer token' },
   })
 })

@@ -8,7 +8,7 @@ describe('combats API', () => {
     const combats = {
       list: async (identity: any) => records.get(identity.uid) ?? [],
       create: async (identity: any, title: string, description: string | null) => {
-        const combat = { id: 1, title, description, started: false, currentParticipantId: null, version: 1, participants: [] };
+        const combat = { id: '00000000-0000-4000-8000-000000000001', title, description, started: false, currentParticipantId: null, version: 1, participants: [] };
         records.set(identity.uid, [combat]); return combat;
       },
     };
@@ -23,7 +23,7 @@ describe('combats API', () => {
     const combats: any = { update: async () => 'conflict' };
     const app = createApp({ verify: async token => ({ uid: token }), profiles: {} as any, combats });
     const state = { title: 'Floresta', description: null, started: true, currentParticipantId: null, version: 1, participants: [] };
-    expect((await request(app).put('/combats/1').set('Authorization', 'Bearer alice').send(state)).status).toBe(409);
-    expect((await request(app).put('/combats/1').set('Authorization', 'Bearer alice').send({ ...state, currentParticipantId: 5 })).status).toBe(400);
+    expect((await request(app).put('/combats/00000000-0000-4000-8000-000000000001').set('Authorization', 'Bearer alice').send(state)).status).toBe(409);
+    expect((await request(app).put('/combats/00000000-0000-4000-8000-000000000001').set('Authorization', 'Bearer alice').send({ ...state, currentParticipantId: 5 })).status).toBe(400);
   });
 });

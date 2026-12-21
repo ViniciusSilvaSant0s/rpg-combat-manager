@@ -9,3 +9,4 @@ docker-compose.yml
 .env.*
 !.env.example
 config/firebase-service-account.json
+src/generated/prisma

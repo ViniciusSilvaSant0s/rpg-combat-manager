@@ -9,10 +9,11 @@ combates de RPG por turnos.
 
 ## Inicialização
 
-No diretório raiz do projeto, execute:
+Depois de preparar os arquivos de ambiente conforme a seção abaixo, execute na raiz do projeto:
 
 ```bash
-docker compose up --build
+docker compose up -d --build --wait
+docker compose exec server npm run db:deploy
 ```
 
 Após a inicialização, a aplicação estará disponível em:
@@ -24,12 +25,11 @@ Após a inicialização, a aplicação estará disponível em:
 
 O arquivo `server/.env` contém as variáveis locais da API e não é versionado.
 Em um novo checkout, copie `server/.env.example` para `server/.env` antes de
-iniciar o Compose. Preencha `ORACLE_USER`, `ORACLE_PASSWORD` e
-`ORACLE_CONNECT_STRING` com os dados do banco. Para o Autonomous Database,
-use a string de conexão TLS (`tcps://`) fornecida em **Database connection**
-no console da Oracle, incluindo host, porta e nome do serviço. O acesso de rede
-à instância deve estar autorizado. O driver usa o modo Thin, sem Oracle Client
-ou Wallet; preserve a validação de certificado na string de conexão.
+iniciar o Compose. O serviço `postgres` usa `POSTGRES_USER`,
+`POSTGRES_PASSWORD` e `POSTGRES_DB` para inicializar o volume persistente.
+Use os mesmos valores em `DATABASE_URL`, com host `postgres` e porta `5432`.
+As credenciais do exemplo destinam-se ao ambiente local. O banco é acessado
+pela rede interna do Compose.
 
 Configure `FIREBASE_PROJECT_ID` no `server/.env`. Para o frontend, copie
 `rcm-front/.env.example` para `rcm-front/.env` e preencha os dados da
@@ -43,7 +43,7 @@ No console Firebase Authentication, habilite e-mail/senha e Google, autorize o
 domínio usado pela aplicação e configure o envio de e-mails de verificação. A
 API valida o ID token com Firebase Admin e usa o identificador do projeto; ela
 não precisa de chave de conta de serviço para a validação normal do token. O
-health check verifica apenas o processo HTTP, não Firebase ou Oracle.
+healthcheck da API verifica o processo HTTP. O serviço PostgreSQL tem um healthcheck próprio.
 
 O frontend realiza o cadastro e o login pelo SDK do Firebase. Para consultar
 e salvar `/api/profile`, ele obtém o ID token com `getIdToken()` e o envia como
@@ -56,8 +56,7 @@ de ficha em um combate mantém vida atual, vida adicional, iniciativa e condiç�
 independentes. O combate é salvo automaticamente e pode ser retomado; o histórico
 de desfazer dura apenas enquanto a tela de combate está aberta. Se outra sessão
 alterar o mesmo combate, a aplicação informa o conflito e permite carregar o
-estado salvo. A migration V3 precisa estar aplicada para disponibilizar os
-combates e as operações de atualização e exclusão de fichas vinculadas.
+estado salvo. O PostgreSQL começa vazio. Cada usuário autenticado pode criar o perfil e suas fichas.
 
 ## Documentação técnica
 
@@ -67,15 +66,27 @@ combates e as operações de atualização e exclusão de fichas vinculadas.
 
 ## Migrations do banco
 
-O Flyway roda somente mediante comando explícito. Configure `FLYWAY_URL` com a
-string JDBC TCPS sem Wallet do banco e informe `FLYWAY_USER` e
-`FLYWAY_PASSWORD` no `server/.env`. Confira acesso de rede, certificado,
-versão/licença do Flyway e permissões no schema antes da primeira execução.
-Consulte as migrations pendentes com `docker compose run --rm migrations info`
-e, quando desejar alterar o banco configurado, execute
-`docker compose run --rm migrations migrate`. Os arquivos SQL ficam em
-`server/migrations`. DDL Oracle pode confirmar alterações implicitamente;
-examine falhas antes de tentar novamente.
+O schema Prisma fica em `server/prisma/schema.prisma` e as migrations SQL em
+`server/prisma/migrations`. Para consultar o estado e aplicar migrations pendentes, use:
+
+```bash
+docker compose exec server npx prisma migrate status
+docker compose exec server npm run db:deploy
+```
+
+Em desenvolvimento, crie migrations com `npx prisma migrate dev --name <nome>`
+em um PostgreSQL de desenvolvimento. A execução local do backend exige Node.js
+22.12 ou superior na linha 22, ou Node.js 24 ou superior.
+
+## Testes
+
+Rode `npm test` nos diretórios `server` e `rcm-front`. Para incluir os testes
+de integração, use uma base local de testes com a migration aplicada e informe
+`TEST_DATABASE_URL`. No ambiente local criado acima, execute:
+
+```bash
+docker compose exec server sh -c 'TEST_DATABASE_URL="$DATABASE_URL" npm test'
+```
 
 ## Diagrama do banco de dados
 

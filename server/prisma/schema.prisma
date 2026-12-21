@@ -1,0 +1,92 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum CombatantType {
+  player
+  npc
+}
+
+model AppUser {
+  id          String      @id @db.VarChar(128)
+  email       String?     @db.VarChar(320)
+  displayName String?     @map("display_name") @db.VarChar(255)
+  nickname    String      @db.VarChar(20)
+  birthDate   DateTime    @map("birth_date") @db.Date
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  combats     Combat[]
+  combatants  Combatant[]
+
+  @@index([email])
+  @@map("app_users")
+}
+
+model Combatant {
+  id               String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String              @map("user_id") @db.VarChar(128)
+  user             AppUser             @relation(fields: [userId], references: [id])
+  name             String              @db.VarChar(255)
+  type             CombatantType
+  characterId      String?             @map("character_id") @db.VarChar(64)
+  maximumHitPoints BigInt              @map("maximum_hit_points")
+  armorClass       BigInt              @map("armor_class")
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  participants     CombatParticipant[]
+
+  @@index([userId])
+  @@map("combatants")
+}
+
+model Combat {
+  id                   String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId               String              @map("user_id") @db.VarChar(128)
+  user                 AppUser             @relation(fields: [userId], references: [id])
+  title                String              @db.VarChar(255)
+  description          String?             @db.VarChar(4000)
+  started              Boolean             @default(false)
+  currentParticipantId String?             @map("current_participant_id") @db.Uuid
+  currentParticipant   CombatParticipant?  @relation("CurrentTurn", fields: [id, currentParticipantId], references: [combatId, id], onDelete: NoAction, onUpdate: NoAction)
+  version              BigInt              @default(1)
+  createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  participants         CombatParticipant[] @relation("CombatRoster")
+
+  @@index([userId])
+  @@map("combats")
+}
+
+model CombatParticipant {
+  id                  String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  combatId            String                       @map("combat_id") @db.Uuid
+  combat              Combat                       @relation("CombatRoster", fields: [combatId], references: [id], onDelete: Cascade)
+  combatantId         String                       @map("combatant_id") @db.Uuid
+  combatant           Combatant                    @relation(fields: [combatantId], references: [id])
+  position            Int
+  currentHitPoints    BigInt                       @map("current_hit_points")
+  additionalHitPoints BigInt?                      @map("additional_hit_points")
+  initiative          BigInt?
+  naturalInitiative   Int?                         @map("natural_initiative")
+  conditions          CombatParticipantCondition[]
+  currentFor          Combat[]                     @relation("CurrentTurn")
+
+  @@unique([combatId, id])
+  @@index([combatantId])
+  @@map("combat_participants")
+}
+
+model CombatParticipantCondition {
+  participantId String            @map("participant_id") @db.Uuid
+  participant   CombatParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  conditionId   String            @map("condition_id") @db.VarChar(64)
+
+  @@id([participantId, conditionId])
+  @@map("combat_participant_conditions")
+}

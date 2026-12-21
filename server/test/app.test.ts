@@ -43,7 +43,7 @@ describe('server entry point', () => {
 async function waitForHealth(port: number): Promise<Response> {
   const url = `http://127.0.0.1:${port}/health`;
 
-  for (let attempt = 0; attempt < 20; attempt += 1) {
+  for (let attempt = 0; attempt < 80; attempt += 1) {
     try {
       return await fetch(url);
     } catch {

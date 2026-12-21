@@ -1,69 +1,97 @@
-import oracledb from 'oracledb';
-import { getOracleConnection } from '../oracle-pool.js';
-import type { Combat, CombatState, Combats } from '../models/combat.js';
-import type { Identity } from '../models/profile.js';
+import { database, isDatabaseError, writeTransaction } from '../database.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import type { Combat, Combats } from '../models/combat.js';
 
-type CombatRow = { ID: number; TITLE: string; DESCRIPTION: string | null; STARTED: number; CURRENT_PARTICIPANT_ID: number | null; VERSION: number };
-type ParticipantRow = { ID: number; COMBATANT_ID: number; CURRENT_HIT_POINTS: number; ADDITIONAL_HIT_POINTS: number | null; INITIATIVE: number | null; NATURAL_INITIATIVE: 1 | 20 | null; CONDITION_ID: string | null };
-async function read(connection: oracledb.Connection, identity: Identity, id: number): Promise<Combat | null> {
-  const result = await connection.execute<CombatRow>(`SELECT c.id, c.title, c.description, c.started, c.current_participant_id, c.version FROM combats c JOIN app_users u ON u.id = c.user_id WHERE c.id = :id AND u.firebase_uid = :firebaseUid`, { id, firebaseUid: identity.uid }, { outFormat: oracledb.OUT_FORMAT_OBJECT });
-  const row = result.rows?.[0];
-  if (!row) return null;
-  const items = await connection.execute<ParticipantRow>(`SELECT p.id, p.combatant_id, p.current_hit_points, p.additional_hit_points, p.initiative, p.natural_initiative, pc.condition_id FROM combat_participants p LEFT JOIN combat_participant_conditions pc ON pc.participant_id = p.id WHERE p.combat_id = :id ORDER BY p.position, p.id`, { id }, { outFormat: oracledb.OUT_FORMAT_OBJECT });
-  const participants: Combat['participants'] = [];
-  for (const p of items.rows ?? []) {
-    let entry = participants.find(item => item.id === p.ID);
-    if (!entry) { entry = { id: p.ID, combatantId: p.COMBATANT_ID, currentHitPoints: p.CURRENT_HIT_POINTS, additionalHitPoints: p.ADDITIONAL_HIT_POINTS, initiative: p.INITIATIVE, naturalInitiative: p.NATURAL_INITIATIVE, conditions: [] }; participants.push(entry); }
-    if (p.CONDITION_ID) entry.conditions.push(p.CONDITION_ID);
-  }
-  return { id: row.ID, title: row.TITLE, description: row.DESCRIPTION, started: row.STARTED === 1, currentParticipantId: row.CURRENT_PARTICIPANT_ID, version: row.VERSION, participants };
+const details = {
+  participants: {
+    orderBy: { position: 'asc' },
+    include: { conditions: { orderBy: { conditionId: 'asc' } } },
+  },
+} satisfies Prisma.CombatInclude;
+
+function combat(row: Prisma.CombatGetPayload<{ include: typeof details }>): Combat {
+  const { id, title, description, started, currentParticipantId, version } = row;
+  return {
+    id, title, description, started, currentParticipantId, version: Number(version),
+    participants: row.participants.map(p => ({
+      id: p.id,
+      combatantId: p.combatantId,
+      currentHitPoints: Number(p.currentHitPoints),
+      additionalHitPoints: p.additionalHitPoints === null ? null : Number(p.additionalHitPoints),
+      initiative: p.initiative === null ? null : Number(p.initiative),
+      naturalInitiative: p.naturalInitiative === 1 || p.naturalInitiative === 20 ? p.naturalInitiative : null,
+      conditions: p.conditions.map(c => c.conditionId),
+    })),
+  };
 }
+
 export const combats: Combats = {
   async list(identity) {
-    const connection = await getOracleConnection();
-    try {
-      await connection.execute('SET TRANSACTION READ ONLY');
-      const result = await connection.execute<{ ID: number }>(`SELECT c.id FROM combats c JOIN app_users u ON u.id = c.user_id WHERE u.firebase_uid = :firebaseUid ORDER BY c.id`, { firebaseUid: identity.uid }, { outFormat: oracledb.OUT_FORMAT_OBJECT });
-      const items: (Combat | null)[] = [];
-      for (const row of result.rows ?? []) items.push(await read(connection, identity, row.ID));
-      return items.filter((item): item is Combat => item !== null);
-    } finally { await connection.close(); }
+    return database().$transaction(async tx => {
+      const rows = await tx.combat.findMany({
+        where: { userId: identity.uid }, include: details, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+      return rows.map(combat);
+    }, { isolationLevel: 'RepeatableRead' });
   },
-  async get(identity, id) { const connection = await getOracleConnection(); try { await connection.execute('SET TRANSACTION READ ONLY'); return await read(connection, identity, id); } finally { await connection.close(); } },
+  async get(identity, id) {
+    return database().$transaction(async tx => {
+      const row = await tx.combat.findUnique({ where: { id, userId: identity.uid }, include: details });
+      return row && combat(row);
+    }, { isolationLevel: 'RepeatableRead' });
+  },
   async create(identity, title, description) {
-    const connection = await getOracleConnection();
-    try {
-      const result = await connection.execute(`INSERT INTO combats (user_id, title, description) VALUES ((SELECT id FROM app_users WHERE firebase_uid = :firebaseUid), :title, :description) RETURNING id INTO :outId`, { firebaseUid: identity.uid, title, description, outId: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER } }, { autoCommit: true });
-      return { id: (result.outBinds as { outId: number[] }).outId[0], title, description, started: false, currentParticipantId: null, version: 1, participants: [] };
-    } finally { await connection.close(); }
+    return combat(await database().combat.create({ data: { userId: identity.uid, title, description }, include: details }));
   },
-  async update(identity, id, input: CombatState) {
-    const connection = await getOracleConnection();
+  async update(identity, id, input) {
     try {
-      const locked = await connection.execute<{ VERSION: number }>(`SELECT c.version FROM combats c JOIN app_users u ON u.id = c.user_id WHERE c.id = :id AND u.firebase_uid = :firebaseUid FOR UPDATE OF c.version`, { id, firebaseUid: identity.uid }, { outFormat: oracledb.OUT_FORMAT_OBJECT });
-      if (!locked.rows?.length) return 'not-found';
-      if (locked.rows[0].VERSION !== input.version) return 'conflict';
-      for (const participant of input.participants) {
-        const owned = await connection.execute<{ MAXIMUM_HIT_POINTS: number }>(`SELECT maximum_hit_points FROM combatants WHERE id = :combatantId AND user_id = (SELECT id FROM app_users WHERE firebase_uid = :firebaseUid) FOR UPDATE`, { combatantId: participant.combatantId, firebaseUid: identity.uid }, { outFormat: oracledb.OUT_FORMAT_OBJECT });
-        if (!owned.rows?.length || participant.currentHitPoints > owned.rows[0].MAXIMUM_HIT_POINTS) return 'invalid-participant';
-      }
-      await connection.execute(`UPDATE combats SET current_participant_id = NULL WHERE id = :id`, { id });
-      await connection.execute(`DELETE FROM combat_participants WHERE combat_id = :id`, { id });
-      for (const [position, p] of input.participants.entries()) {
-        await connection.execute(`INSERT INTO combat_participants (id, combat_id, combatant_id, position, current_hit_points, additional_hit_points, initiative, natural_initiative) VALUES (:participantId, :combatId, :combatantId, :position, :currentHitPoints, :additionalHitPoints, :initiative, :naturalInitiative)`, { participantId: p.id, combatId: id, combatantId: p.combatantId, position, currentHitPoints: p.currentHitPoints, additionalHitPoints: p.additionalHitPoints, initiative: p.initiative, naturalInitiative: p.naturalInitiative });
-        for (const condition of p.conditions) await connection.execute(`INSERT INTO combat_participant_conditions (participant_id, condition_id) VALUES (:participantId, :conditionId)`, { participantId: p.id, conditionId: condition });
-      }
-      await connection.execute(`UPDATE combats SET title = :title, description = :description, started = :started, current_participant_id = :currentParticipantId, version = version + 1, updated_at = SYSTIMESTAMP WHERE id = :id`, { id, title: input.title, description: input.description, started: input.started ? 1 : 0, currentParticipantId: input.currentParticipantId });
-      await connection.commit();
-      return { ...input, id, version: input.version + 1 };
-    } catch (error) { await connection.rollback(); throw error; } finally { await connection.close(); }
+      return await writeTransaction(async tx => {
+        const where = { id, userId: identity.uid };
+        const current = await tx.combat.findUnique({ where, select: { version: true } });
+        if (!current) return 'not-found';
+        if (current.version !== BigInt(input.version)) return 'conflict';
+
+        const sources = await tx.combatant.findMany({
+          where: { userId: identity.uid, id: { in: input.participants.map(p => p.combatantId) } },
+          select: { id: true, maximumHitPoints: true },
+        });
+        const limits = new Map(sources.map(p => [p.id, Number(p.maximumHitPoints)]));
+        if (input.participants.some(p => p.currentHitPoints > (limits.get(p.combatantId) ?? -Infinity))) {
+          return 'invalid-participant';
+        }
+
+        await tx.combat.update({ where, data: { currentParticipantId: null } });
+        await tx.combatParticipant.deleteMany({ where: { combatId: id } });
+        for (const [position, p] of input.participants.entries()) {
+          await tx.combatParticipant.create({
+            data: {
+              id: p.id, combatId: id, combatantId: p.combatantId, position,
+              currentHitPoints: p.currentHitPoints, additionalHitPoints: p.additionalHitPoints,
+              initiative: p.initiative, naturalInitiative: p.naturalInitiative,
+              conditions: { create: p.conditions.map(conditionId => ({ conditionId })) },
+            },
+          });
+        }
+        await tx.combat.update({
+          where,
+          data: {
+            title: input.title, description: input.description, started: input.started,
+            currentParticipantId: input.currentParticipantId, version: { increment: 1 },
+          },
+        });
+        return { ...input, id, version: input.version + 1 };
+      });
+    } catch (error) {
+      if (isDatabaseError(error, 'P2002')) return 'invalid-participant';
+      throw error;
+    }
   },
   async delete(identity, id) {
-    const connection = await getOracleConnection();
-    try {
-      await connection.execute(`UPDATE combats SET current_participant_id = NULL WHERE id = :id AND user_id = (SELECT id FROM app_users WHERE firebase_uid = :firebaseUid)`, { id, firebaseUid: identity.uid });
-      const result = await connection.execute(`DELETE FROM combats WHERE id = :id AND user_id = (SELECT id FROM app_users WHERE firebase_uid = :firebaseUid)`, { id, firebaseUid: identity.uid }, { autoCommit: true });
-      return !!result.rowsAffected;
-    } catch (error) { await connection.rollback(); throw error; } finally { await connection.close(); }
+    return writeTransaction(async tx => {
+      const where = { id, userId: identity.uid };
+      await tx.combat.updateMany({ where, data: { currentParticipantId: null } });
+      const { count } = await tx.combat.deleteMany({ where });
+      return count > 0;
+    });
   },
 };

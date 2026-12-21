@@ -10,7 +10,7 @@ flowchart LR
   autenticacao --> controller[Controller]
   controller --> service[Service]
   service --> repository[Repository]
-  repository --> oracle[(Oracle)]
+  repository --> postgres[(PostgreSQL)]
   controller -. usa tipos .-> model[Model]
   service -. usa tipos .-> model
   repository -. usa tipos .-> model
@@ -45,7 +45,16 @@ remove antes de encaminhar a requisição ao Express.
 | `/combats/:id` | GET, PUT, DELETE | Token Firebase |
 
 O cadastro da conta e o login acontecem no frontend com o Firebase.
-`POST /profile` cria o perfil do jogo para a identidade autenticada.
+`POST /profile` cria o perfil do jogo para a identidade autenticada. O campo
+`id` do perfil é o UID do Firebase, retornado como string. A API obtém o UID
+do token validado.
+
+Os parâmetros `:id` de fichas e combates e os campos `id`, `combatantId` e
+`currentParticipantId` associados a esses recursos usam strings UUID.
+`currentParticipantId` também aceita `null`. Ao adicionar uma participação,
+o cliente gera seu UUID e o envia no `PUT /combats/:id`. O UUID deve identificar
+uma única participação. O campo `version` continua sendo um inteiro usado para
+detectar atualizações concorrentes.
 
 Em `server/src/routes`, crie um `Router`, associe os middlewares necessários e
 importe os handlers do controller e associe cada método e caminho ao handler
@@ -74,7 +83,7 @@ O service de Firebase é uma integração separada utilizada pelo middleware.
 O model define o contrato e o repository fornece o objeto que o implementa.
 Por exemplo, a interface `Combatants` declara `list`, e
 [`repositories/combatants.ts`](../server/src/repositories/combatants.ts) exporta
-o objeto `combatants` com a função que consulta o Oracle. Quando o service chama
+o objeto `combatants` com a função que consulta o PostgreSQL via Prisma. Quando o service chama
 `combatants.list(identity)`, executa a implementação do objeto que recebeu.
 
 Em `server/src/repositories`, concentre as consultas, parâmetros, mapeamento de
