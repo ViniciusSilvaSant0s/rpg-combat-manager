@@ -8,7 +8,7 @@ vi.mock('./auth/firebase', () => ({ firebaseAuth: () => ({ currentUser: { getIdT
 afterEach(() => vi.unstubAllGlobals())
 
 test('creates a reusable sheet and displays it in both layouts', async () => {
-  const item = { id: 1, name: 'Aria', type: 'player', characterId: null, maximumHitPoints: 12, armorClass: 15 }
+  const item = { id: '00000000-0000-4000-8000-000000000001', name: 'Aria', type: 'player', characterId: null, maximumHitPoints: 12, armorClass: 15 }
   vi.stubGlobal('fetch', vi.fn(async (_url, init) => init?.method === 'POST' ? { ok: true, status: 201, json: async () => item } : { ok: true, status: 200, json: async () => [] }))
   render(<CombatantsProvider><SavedCombatantsScreen onBack={() => {}} /></CombatantsProvider>)
   expect(await screen.findByText(/ainda não tem combatentes/i)).toBeInTheDocument()
@@ -28,7 +28,7 @@ test('creates a reusable sheet and displays it in both layouts', async () => {
 })
 
 test('keeps the edit form open when saving fails', async () => {
-  const item = { id: 2, name: 'Orin', type: 'npc', characterId: null, maximumHitPoints: 10, armorClass: 12 }
+  const item = { id: '00000000-0000-4000-8000-000000000002', name: 'Orin', type: 'npc', characterId: null, maximumHitPoints: 10, armorClass: 12 }
   vi.stubGlobal('fetch', vi.fn(async (_url, init) => init?.method === 'PUT' ? { ok: false, status: 500 } : { ok: true, status: 200, json: async () => [item] }))
   render(<CombatantsProvider><SavedCombatantsScreen onBack={() => {}} /></CombatantsProvider>)
   await screen.findByText('Orin')
@@ -41,7 +41,7 @@ test('keeps the edit form open when saving fails', async () => {
 })
 
 test('explains health changes and counts linked combats before deletion', async () => {
-  const item = { id: 2, name: 'Orin', type: 'npc', characterId: null, maximumHitPoints: 10, armorClass: 12 }
+  const item = { id: '00000000-0000-4000-8000-000000000002', name: 'Orin', type: 'npc', characterId: null, maximumHitPoints: 10, armorClass: 12 }
   vi.stubGlobal('fetch', vi.fn(async (url) => ({ ok: true, status: 200, json: async () => String(url).endsWith('/combats/count') ? { count: 2 } : [item] })))
   render(<CombatantsProvider><SavedCombatantsScreen onBack={() => {}} /></CombatantsProvider>)
   await screen.findByText('Orin')
@@ -54,7 +54,7 @@ test('explains health changes and counts linked combats before deletion', async 
 })
 
 test('reuses loaded combatants when leaving and returning to the screen', async () => {
-  const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => [{ id: 1, name: 'Aria', type: 'player', characterId: null, maximumHitPoints: 12, armorClass: 15 }] }))
+  const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => [{ id: '00000000-0000-4000-8000-000000000001', name: 'Aria', type: 'player', characterId: null, maximumHitPoints: 12, armorClass: 15 }] }))
   vi.stubGlobal('fetch', fetchMock)
   function Navigation() {
     const [open, setOpen] = useState(true)

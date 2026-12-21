@@ -16,7 +16,7 @@ async function read<T>(response: Response): Promise<T> {
 }
 
 export const combatantsService = {
-  async countCombats(id: number): Promise<number> {
+  async countCombats(id: string): Promise<number> {
     const result = await read<{ count: number }>(await api.get(`/combatants/${id}/combats/count`, await token()))
     return result.count
   },
@@ -26,10 +26,10 @@ export const combatantsService = {
   async create(input: CombatantInput): Promise<SavedCombatant> {
     return read(await api.post('/combatants', input, await token()))
   },
-  async update(id: number, input: CombatantInput): Promise<SavedCombatant> {
+  async update(id: string, input: CombatantInput): Promise<SavedCombatant> {
     return read(await api.put(`/combatants/${id}`, input, await token()))
   },
-  async remove(id: number): Promise<void> {
+  async remove(id: string): Promise<void> {
     const response = await api.delete(`/combatants/${id}`, await token())
     if (!response.ok) throw new Error('Não foi possível concluir. Tente novamente.')
   },

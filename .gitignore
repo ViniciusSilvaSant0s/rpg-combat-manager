@@ -12,3 +12,4 @@ server/config/firebase-service-account.json
 rcm-front/.env
 rcm-front/.env.*
 !rcm-front/.env.example
+/server/src/generated/prisma/

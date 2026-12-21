@@ -26,7 +26,7 @@ describe('profile API', () => {
   });
   it('creates a profile using the verified identity', async () => {
     const { app, profiles } = setup();
-    profiles.create.mockResolvedValue({ id: 1, nickname: 'Hero_1', birthDate: '2000-01-01' });
+    profiles.create.mockResolvedValue({ id: 'firebase-user', nickname: 'Hero_1', birthDate: '2000-01-01' });
     const response = await request(app).post('/profile').set('Authorization', 'Bearer token').send({ uid: 'attacker', nickname: 'Hero_1', birthDate: '2000-01-01' });
     expect(response.status).toBe(201);
     expect(profiles.create.mock.calls[0][0].uid).toBe('firebase-123');
@@ -62,7 +62,7 @@ describe('profile responses', () => {
   });
   it('returns the updated profile for the authenticated user', async () => {
     const { app, profiles } = setup();
-    profiles.update.mockResolvedValue({ id: 1, nickname: 'Updated_1', birthDate: '2001-05-06' });
+    profiles.update.mockResolvedValue({ id: 'firebase-user', nickname: 'Updated_1', birthDate: '2001-05-06' });
     const response = await request(app).patch('/profile').set('Authorization', 'Bearer token').send({ nickname: 'Updated_1', birthDate: '2001-05-06' });
     expect(response.status).toBe(200);
     expect(response.body.nickname).toBe('Updated_1');
@@ -72,7 +72,7 @@ describe('profile responses', () => {
 
 it('prevents caching of authenticated profile responses', async () => {
   const { app, profiles } = setup();
-  profiles.find.mockResolvedValue({ id: 1, nickname: 'Hero_1', birthDate: '2000-01-01' });
+  profiles.find.mockResolvedValue({ id: 'firebase-user', nickname: 'Hero_1', birthDate: '2000-01-01' });
   const response = await request(app).get('/profile').set('Authorization', 'Bearer token');
   expect(response.status).toBe(200);
   expect(response.headers['cache-control']).toContain('no-store');
@@ -81,7 +81,7 @@ it('prevents caching of authenticated profile responses', async () => {
 
 it('accepts a partial update and rejects empty or invalid patches', async () => {
   const { app, profiles } = setup();
-  profiles.update.mockResolvedValue({ id: 1, nickname: 'NewHero', birthDate: '2000-01-01' });
+  profiles.update.mockResolvedValue({ id: 'firebase-user', nickname: 'NewHero', birthDate: '2000-01-01' });
   const response = await request(app).patch('/profile').set('Authorization', 'Bearer token').send({ nickname: 'NewHero' });
   expect(response.status).toBe(200);
   expect(profiles.update).toHaveBeenCalledWith(identity, { nickname: 'NewHero' });

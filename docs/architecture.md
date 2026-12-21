@@ -45,7 +45,7 @@ autenticado por Firebase, com perfil, fichas e combates persistidos pela API.
 A API usa Express. Ela disponibiliza `GET /health`, que responde
 `{ "status": "ok" }`, e responde `404` com `{ "error": "Not found" }` para
 rotas não encontradas. A API valida tokens Firebase e persiste perfis, fichas e
-combates no Oracle.
+combates no PostgreSQL.
 
 ## Arquitetura de evolução
 
@@ -110,7 +110,7 @@ flowchart LR
   autenticacao --> controller[Controller de perfil]
   controller --> service[Service de perfil]
   service --> repository[Repository de perfil]
-  repository --> banco[(Oracle)]
+  repository --> banco[(PostgreSQL)]
   controller -. contratos .-> model[Model de perfil]
   service -. contratos .-> model
   repository -. contratos .-> model
@@ -158,8 +158,8 @@ senha ou Google. A SPA obtém o ID token com `getIdToken()` e o envia como Beare
 token com Firebase Admin, exige e-mail verificado para login com senha e
 disponibiliza a identidade em `res.locals.identity`.
 
-Os repositórios usam o UID verificado para consultar os dados do usuário no
-Oracle por meio do node-oracledb em modo Thin. A API oferece GET, POST e PATCH
+Os repositórios usam o Prisma Client para consultar o PostgreSQL com o UID
+verificado do Firebase, que é a chave primária do usuário. A API oferece GET, POST e PATCH
 em `/profile` para consultar, criar e atualizar o perfil do próprio usuário.
 O perfil guarda o nickname e a data de nascimento. O health check verifica o
 processo HTTP.
@@ -171,7 +171,8 @@ O histórico de desfazer permanece somente na memória da sessão. Ao reduzir a
 vida máxima da ficha, o excesso de vida atual de cada participação é somado à
 vida adicional. A exclusão da ficha remove suas participações vinculadas.
 
-As migrations SQL são executadas manualmente pelo contêiner Flyway. O índice
-do UID é único, o nickname tem índice único sem distinção de caixa e o e-mail
-tem índice próprio. A configuração Web do Firebase é pública no navegador;
+O PostgreSQL roda com volume persistente na rede do Docker Compose. O Prisma
+Migrate aplica o schema inicial e as mudanças posteriores. Combates, fichas e
+participações usam UUIDs. O nickname tem índice único sem distinção de caixa e
+o e-mail tem índice próprio. A configuração Web do Firebase é pública no navegador;
 credenciais de banco e arquivos locais são ignorados pelo Git.
