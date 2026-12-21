@@ -33,19 +33,43 @@ O Compose expõe a API diretamente em `127.0.0.1:3000`, mantém os
 `node_modules` de cada serviço em volumes separados e só inicia o frontend
 depois que o health check da API estiver saudável.
 
+### Produção
+
+O Caddy recebe HTTPS, serve o build do Vite e encaminha `/api/*` à API removendo
+o prefixo. Para rotas da aplicação que não sejam arquivos estáticos, ele usa
+`index.html`. A API e o PostgreSQL se comunicam pela rede interna do Compose,
+sem publicar a porta do banco. O navegador autentica no Firebase; a API valida
+o ID token antes de acessar dados protegidos.
+
+```mermaid
+flowchart LR
+  navegador[Navegador] -->|HTTPS| caddy[Caddy e frontend]
+  navegador -->|autenticação| firebase[Firebase Authentication]
+  caddy -->|/api| api[API Express]
+  api --> db[(PostgreSQL)]
+  db --> volume[Volume persistente]
+```
+
+As imagens do frontend, backend e migrations são geradas fora da VPS e guardadas
+no GHCR. Veja o [guia de produção](../infra/README.md).
+
 ## Estado atual
 
 ### Frontend
 
 O frontend usa React e Vite. A aplicação oferece combate rápido offline e acesso
 autenticado por Firebase, com perfil, fichas e combates persistidos pela API.
+Um indicador BETA e uma janela de créditos ficam disponíveis na aplicação.
 
 ### API
 
 A API usa Express. Ela disponibiliza `GET /health`, que responde
 `{ "status": "ok" }`, e responde `404` com `{ "error": "Not found" }` para
 rotas não encontradas. A API valida tokens Firebase e persiste perfis, fichas e
-combates no PostgreSQL.
+combates no PostgreSQL. Quando `CORS_ORIGIN` está definido, o middleware CORS
+autoriza essa origem no navegador; em produção o Compose usa `https://` mais
+`DOMAIN`. Sem a variável, a API não adiciona cabeçalhos CORS. O fluxo normal
+via Vite ou Caddy usa a mesma origem; CORS não substitui autenticação.
 
 ## Arquitetura de evolução
 

@@ -3,11 +3,13 @@
 O RPG Combat Manager é uma aplicação full-stack destinada ao gerenciamento de
 combates de RPG por turnos.
 
-## Pré-requisito
+## Desenvolvimento local
 
 - Docker Desktop com Docker Compose habilitado.
+- Para testes, builds e publicação fora do Docker, use Node.js 22.12 ou
+  superior na linha 22, ou Node.js 24 ou superior, e npm.
 
-## Inicialização
+### Inicialização
 
 Depois de preparar os arquivos de ambiente conforme a seção abaixo, execute na raiz do projeto:
 
@@ -63,6 +65,18 @@ estado salvo. O PostgreSQL começa vazio. Cada usuário autenticado pode criar o
 - [Arquitetura do projeto](docs/architecture.md)
 - [Rotas e camadas da API](docs/api-layers.md)
 - [Frontend e cliente HTTP](rcm-front/README.md)
+- [Produção e atualização da VPS](infra/README.md)
+
+## Produção
+
+Em produção, o Caddy serve o frontend, encaminha `/api` à API Express e
+gerencia o HTTPS. A API e o PostgreSQL executam em contêineres. As imagens
+da aplicação são geradas no computador de desenvolvimento, enviadas a um
+registro privado e baixadas pela VPS. O banco usa um volume persistente.
+
+As configurações em `infra/` são separadas do Compose de desenvolvimento.
+O [guia de produção](infra/README.md) descreve a instalação, as variáveis,
+os scripts de publicação e atualização, backups e verificações.
 
 ## Migrations do banco
 
@@ -80,12 +94,13 @@ em um PostgreSQL de desenvolvimento. A execução local do backend exige Node.js
 
 ## Testes
 
-Rode `npm test` nos diretórios `server` e `rcm-front`. Para incluir os testes
-de integração, use uma base local de testes com a migration aplicada e informe
-`TEST_DATABASE_URL`. No ambiente local criado acima, execute:
+Rode `npm test` nos diretórios `server` e `rcm-front`. O teste de integração do
+PostgreSQL é ignorado sem `TEST_DATABASE_URL`. Para incluí-lo, informe a URL de
+uma base **exclusiva de testes** com a migration aplicada. Nunca use o banco de
+produção. Por exemplo, em um contêiner com acesso à base de testes:
 
 ```bash
-docker compose exec server sh -c 'TEST_DATABASE_URL="$DATABASE_URL" npm test'
+docker compose exec -e TEST_DATABASE_URL='postgresql://usuario:senha@host:5432/banco_de_testes' server npm test
 ```
 
 ## Diagrama do banco de dados

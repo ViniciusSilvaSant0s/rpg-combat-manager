@@ -1,54 +1,52 @@
-# React + TypeScript + Vite
+# Frontend
 
-## Organização das telas e componentes
+O frontend usa React, TypeScript e Vite. As telas ficam em `src/screens` e os
+componentes reutilizáveis em `src/components`. A aplicação apresenta o
+indicador BETA e uma janela de créditos com o desenvolvedor e os recursos de
+interface e personagens utilizados.
 
-As telas da aplicação ficam em `src/screens`. Componentes reutilizáveis usados por essas telas, como diálogos, ícones e elementos visuais, ficam em `src/components`.
+## Créditos
 
-## Chamadas à API
+Desenvolvedor: Vinicius Silva dos Santos.
 
-As chamadas HTTP do frontend ficam em `src/services`. Os componentes usam um service da funcionalidade, que por sua vez usa o cliente compartilhado:
+Recursos de interface:
+
+- [Raven Fantasy Icons](https://clockworkraven.itch.io/raven-fantasy-icons)
+- [Icon Godot Node](https://pixel-boy.itch.io/icon-godot-node)
+- [Basic Pixel Health Bar and Scroll Bar](https://bdragon1727.itch.io/basic-pixel-health-bar-and-scroll-bar)
+- [MGS1 Fonts](https://gleeson.itch.io/mgs1-fonts)
+
+Personagens: [72 Cute Pixel Character](https://bdragon1727.itch.io/72-cute-pixel-character).
+
+## Autenticação e chamadas à API
+
+O cadastro e o login usam o SDK do Firebase em `src/screens/AuthScreen.tsx`.
+Para login com e-mail e senha, a pessoa precisa confirmar o endereço antes de
+acessar o perfil. A tela oferece reenvio do e-mail de confirmação. Após a
+confirmação, o ID token é renovado antes da consulta ao perfil.
+
+As chamadas HTTP ficam em `src/services`. Os services usam o cliente
+compartilhado `services/api.ts`, que envia o token Firebase em `Authorization`
+quando necessário e preserva a resposta HTTP para cada tela tratar erros.
+Fichas e combates obtêm o token pelo usuário autenticado; o SDK reutiliza ou
+renova esse token conforme sua validade.
 
 ```text
-Componente → service da funcionalidade → services/api.ts → /api → backend
+Tela → service da funcionalidade → services/api.ts → /api → backend
 ```
 
-`api.ts` oferece `get`, `post`, `put`, `patch` e `delete`. Os caminhos são relativos a `/api` (por exemplo, `/combatants`). O cliente recebe o token Firebase quando necessário, envia-o no cabeçalho `Authorization` e serializa corpos como JSON. Ele retorna o `Response` original, inclusive em respostas de erro, para que cada service trate os códigos HTTP adequados à sua funcionalidade. Erros de rede são propagados.
+Em desenvolvimento, o proxy do Vite encaminha `/api` à API. Em produção, o
+Caddy faz esse encaminhamento e serve os arquivos gerados pelo build. Em ambos
+os casos, o prefixo `/api` é removido antes da requisição chegar ao Express.
 
-`combatants.ts` concentra listagem, criação, edição e exclusão de fichas e transforma falhas HTTP em erros para a tela tratar. Uma exclusão bem-sucedida pode retornar HTTP 204 sem corpo. `profile.ts` concentra as operações de perfil e preserva as respostas para a tela distinguir, por exemplo, perfil inexistente (404) e conflito (409).
+## Configuração e testes
 
-O cadastro e o login usam o SDK do Firebase em [`AuthScreen.tsx`](src/screens/AuthScreen.tsx). A tela obtém o ID token para as chamadas de perfil. Os services de fichas e combates obtêm o token com `currentUser.getIdToken()` antes de chamar a API. O SDK reutiliza ou renova o token conforme sua validade. Após a confirmação de e-mail, a tela força a renovação com `getIdToken(true)` antes de consultar o perfil.
+Copie `.env.example` para `.env` no desenvolvimento e preencha a configuração
+Web do Firebase. Os valores `VITE_` são públicos e incorporados ao frontend;
+nunca coloque senhas ou chaves de conta de serviço nessas variáveis.
 
-Para adicionar uma integração, crie um service para a funcionalidade, implemente suas operações usando `api` e chame essas operações no componente. Mantenha mensagens, carregamento e estado visual na tela. Em desenvolvimento, o proxy do Vite encaminha `/api` para o servidor, removendo esse prefixo.
-
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
-
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
-
-Para hospedagem em produção, configure o servidor para retornar `index.html` ao acessar diretamente rotas do frontend (por exemplo, `/combates/123`). Preserve o encaminhamento de `/api` ao backend; ele não deve usar esse fallback.
+No diretório `rcm-front`, execute `npm test`, `npm run lint` e `npm run build`
+conforme a alteração. Para produção, os valores `VITE_` são incorporados quando
+a imagem é gerada; alterações exigem uma nova imagem. O Caddy serve `index.html`
+para acessos diretos às rotas da aplicação. Consulte o
+[guia de produção](../infra/README.md).

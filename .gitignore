@@ -13,3 +13,7 @@ rcm-front/.env
 rcm-front/.env.*
 !rcm-front/.env.example
 /server/src/generated/prisma/
+infra/.env
+infra/.env.*
+!infra/.env.example
+infra/.last-published-tag

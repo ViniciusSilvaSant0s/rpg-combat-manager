@@ -1,0 +1,10 @@
+{
+  "name": "rpg-combat-manager-workspace",
+  "private": true,
+  "scripts": {
+    "publicar-imagens": "node infra/scripts/publicar-imagens.mjs"
+  },
+  "engines": {
+    "node": "^22.12 || >=24"
+  }
+}

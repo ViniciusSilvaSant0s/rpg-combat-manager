@@ -31,8 +31,11 @@ não executa consultas e não converte erros em respostas HTTP. Consulte
 
 ## Rotas da API
 
-O frontend acessa as rotas pelo prefixo `/api`, que o proxy de desenvolvimento
-remove antes de encaminhar a requisição ao Express.
+O frontend acessa as rotas pelo prefixo `/api`, removido pelo proxy do Vite no
+desenvolvimento e pelo Caddy em produção antes de encaminhar ao Express.
+Quando `CORS_ORIGIN` está configurado, o middleware CORS autoriza essa origem
+no navegador; em produção ela é `https://` seguido de `DOMAIN`. CORS não
+substitui autenticação nem autorização da API.
 
 | Caminho no Express | Métodos | Acesso |
 | --- | --- | --- |
