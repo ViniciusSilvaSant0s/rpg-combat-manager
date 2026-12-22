@@ -1,3 +1,4 @@
+import { ConditionDialog } from '../components/ConditionPickerDialog'
 import EmptyState from '../components/EmptyState'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { combatantsService, type CombatantInput } from '../services/combatants'
@@ -23,9 +24,19 @@ function dialogKeys(event: KeyboardEvent<HTMLElement>, close: () => void) {
 
 export default function SavedCombatantsScreen({ onBack }: { onBack: () => void }) {
   const { items: cachedItems, setItems } = useCombatants()
-  const hasInitialCache = useRef(cachedItems !== null)
   const items = cachedItems ?? []
+  const [sharing, setSharing] = useState(false)
+  const [shareCode, setShareCode] = useState('')
+  const [importing, setImporting] = useState(false)
+  const [importCode, setImportCode] = useState('')
+  const [preview, setPreview] = useState<Input | null>(null)
+  const [shareError, setShareError] = useState('')
+  const [shareBusy, setShareBusy] = useState(false)
+  const shareTrigger = useRef<HTMLElement | null>(null)
   const [view, setView] = useState('cards')
+  const [typeFilter, setTypeFilter] = useState<'all' | 'player' | 'npc'>('all')
+  const [nameFilter, setNameFilter] = useState('')
+  const [page, setPage] = useState(0)
   const [loading, setLoading] = useState(cachedItems === null)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState<Combatant | null | undefined>(undefined)
@@ -35,17 +46,36 @@ export default function SavedCombatantsScreen({ onBack }: { onBack: () => void }
   const [combatCount, setCombatCount] = useState<number | null>(null)
   const [pending, setPending] = useState(false)
   const [retry, setRetry] = useState(0)
-  useEffect(() => { if (hasInitialCache.current && retry === 0) return; let active = true; setLoading(true); setError(''); combatantsService.list().then(data => { if (active) setItems(data) }).catch(() => { if (active) setError('Não foi possível carregar seus combatentes.') }).finally(() => { if (active) setLoading(false) }); return () => { active = false } }, [retry, setItems])
+  const [total, setTotal] = useState(0)
+  const pageCount = Math.max(1, Math.ceil(total / 30))
+  const currentPage = page
+  const visibleItems = items
+  useEffect(() => {
+    let active = true
+    setLoading(true); setError('')
+    const timer = window.setTimeout(() => {
+      combatantsService.page(page + 1, nameFilter, typeFilter).then(data => {
+        if (!active) return
+        if (page >= Math.max(1, Math.ceil(data.total / 30))) { setPage(Math.max(0, Math.ceil(data.total / 30) - 1)); return }
+        setItems(data.items); setTotal(data.total)
+      }).catch(() => { if (active) setError('Não foi possível carregar seus combatentes.') }).finally(() => { if (active) setLoading(false) })
+    }, 200)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [page, nameFilter, typeFilter, retry, setItems])
   function open(item: Combatant | null) { setEditing(item); setForm(item ? { name: item.name, type: item.type, characterId: item.characterId, maximumHitPoints: item.maximumHitPoints, armorClass: item.armorClass } : empty); setError('') }
-  async function save(event: FormEvent) { event.preventDefault(); if (pending) return; setPending(true); setError(''); try { const result = editing ? await combatantsService.update(editing.id, form) : await combatantsService.create(form); setItems(current => editing ? (current ?? []).map(item => item.id === result.id ? result : item) : [...(current ?? []), result]); setEditing(undefined) } catch { setError('Não foi possível salvar. Confira os dados e tente novamente.') } finally { setPending(false) } }
-  async function remove() { if (!deleting || pending) return; setPending(true); setError(''); try { await combatantsService.remove(deleting.id); setItems(current => (current ?? []).filter(item => item.id !== deleting.id)); setDeleting(null) } catch { setError('Não foi possível excluir. Tente novamente.') } finally { setPending(false) } }
+  async function save(event: FormEvent) { event.preventDefault(); if (pending) return; setPending(true); setError(''); try { const result = editing ? await combatantsService.update(editing.id, form) : await combatantsService.create(form); setItems(current => editing ? (current ?? []).map(item => item.id === result.id ? result : item) : [...(current ?? []), result]); setEditing(undefined); setRetry(value => value + 1) } catch { setError('Não foi possível salvar. Confira os dados e tente novamente.') } finally { setPending(false) } }
+  async function remove() { if (!deleting || pending) return; setPending(true); setError(''); try { await combatantsService.remove(deleting.id); setItems(current => (current ?? []).filter(item => item.id !== deleting.id)); setDeleting(null); setRetry(value => value + 1) } catch { setError('Não foi possível excluir. Tente novamente.') } finally { setPending(false) } }
   async function openDelete(item: Combatant) { setError(''); setDeleting(item); setCombatCount(null); try { setCombatCount(await combatantsService.countCombats(item.id)) } catch { setError('Não foi possível consultar os combates vinculados.') } }
   return <main className="min-h-screen bg-[#160f0a] px-5 py-10 text-[#f5e4ba]"><div className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-5xl flex-col">
-    <button className={`${button} self-start`} onClick={onBack}>← Home</button><div className="mt-8 flex flex-wrap items-end justify-between gap-4"><div><h1 className="text-3xl text-[#f2d184]">Meus combatentes</h1><p className="mt-2 text-[#cbb995]">Suas fichas para novas aventuras.</p></div><button className={button} onClick={() => open(null)}>+ Criar combatente</button></div>
+    <button className={`${button} self-start`} onClick={onBack}>← Home</button><div className="mt-8 flex flex-wrap items-end justify-between gap-4"><div><h1 className="text-3xl text-[#f2d184]">Meus combatentes</h1><p className="mt-2 text-[#cbb995]">Suas fichas para novas aventuras.</p></div><div className="flex gap-2"><button className={button} type="button" title="Importar combatente" aria-label="Importar combatente" onClick={e => { shareTrigger.current = e.currentTarget; setImportCode(''); setPreview(null); setShareError(''); setImporting(true) }}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3v12m-5-5 5 5 5-5M4 18v3h16v-3" /></svg></button><button className={button} onClick={() => open(null)}>+ Criar combatente</button></div></div>
     {error && <p role="alert" className="mt-4 text-[#ffaaa1]">{error}</p>}
-    <div className="mt-7 flex flex-wrap items-end gap-3"><label className="block w-48">Visualização<select className={field} value={view} onChange={e => setView(e.target.value)}><option value="cards">Cards</option><option value="list">Lista</option></select></label><button className={button} type="button" disabled={loading} onClick={() => setRetry(value => value + 1)}>Atualizar</button></div>
-    {loading ? <p role="status" className="mt-6">Carregando combatentes…</p> : error && !items.length ? <button className={`${button} mt-5`} onClick={() => setRetry(retry + 1)}>Tentar novamente</button> : !items.length ? <EmptyState icon="character" title="Você ainda não tem combatentes." description="Crie sua primeira ficha para começar sua aventura." /> : <div className={view === 'cards' ? 'mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3' : 'mt-6 grid gap-3'}>
-      {items.map(item => <article key={item.id} className={`border border-[#806037] bg-[#2a1d13] p-5 ${view === 'list' ? 'flex flex-wrap items-center justify-between gap-4' : ''}`}>
+    <div className="mt-7 flex flex-wrap items-end gap-3"><label className="block w-48">Visualização<select className={field} value={view} onChange={e => setView(e.target.value)}><option value="cards">Cards</option><option value="list">Lista</option></select></label></div>
+    <div className="mt-5 flex flex-wrap items-end gap-3">
+      <label className="block w-48">Tipo<select className={field} value={typeFilter} onChange={e => { setTypeFilter(e.target.value as 'all' | 'player' | 'npc'); setPage(0) }}><option value="all">Todos</option><option value="player">Player</option><option value="npc">NPC</option></select></label>
+      <label className="block w-full max-w-sm">Nome do combatente<input className={field} type="search" value={nameFilter} onChange={e => { setNameFilter(e.target.value); setPage(0) }} placeholder="Buscar por nome" /></label>
+    </div>
+    {loading ? <p role="status" className="mt-6">Carregando combatentes…</p> : error && !items.length ? <button className={`${button} mt-5`} onClick={() => setRetry(retry + 1)}>Tentar novamente</button> : !items.length && !nameFilter && typeFilter === 'all' ? <EmptyState icon="character" title="Você ainda não tem combatentes." description="Crie sua primeira ficha para começar sua aventura." /> : <div className={view === 'cards' ? 'mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3' : 'mt-6 grid gap-3'}>
+      {visibleItems.map(item => <article key={item.id} className={`border border-[#806037] bg-[#2a1d13] p-5 ${view === 'list' ? 'flex flex-wrap items-center justify-between gap-4' : ''}`}>
         <div className="flex min-w-0 items-center gap-3">
           {item.characterId && <CharacterSprite characterId={item.characterId} label={item.name} />}
           <div className="min-w-0"><h2 className="break-words text-xl text-[#f2d184]">{item.name}</h2>
@@ -55,13 +85,20 @@ export default function SavedCombatantsScreen({ onBack }: { onBack: () => void }
         <div className={`flex gap-2 ${view === 'list' ? 'ml-auto' : 'mt-4'}`}><button className={button} onClick={() => open(item)}>Editar</button><button className={button} onClick={() => void openDelete(item)}>Excluir</button></div>
       </article>)}
     </div>}
+    {!loading && !error && <>
+      {total === 0 && (!!nameFilter || typeFilter !== 'all') ? <p role="status" className="mt-6">Nenhum combatente encontrado para esses filtros.</p> : pageCount > 1 ? <nav aria-label="Paginação de combatentes" className="mt-6 flex flex-wrap items-center gap-3">
+        <button className={button} type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Anterior</button>
+        <span aria-live="polite">Página {currentPage + 1} de {pageCount} · {total} {total === 1 ? 'combatente' : 'combatentes'}</span>
+        <button className={button} type="button" disabled={currentPage >= pageCount - 1} onClick={() => setPage(currentPage + 1)}>Próxima</button>
+      </nav> : null}
+    </>}
     {editing !== undefined && (
       <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-6">
-        <section role="dialog" aria-modal={picker ? undefined : true} aria-hidden={picker || undefined} inert={picker}
+        <section role="dialog" aria-modal={picker || sharing ? undefined : true} aria-hidden={picker || sharing || undefined} inert={picker || sharing}
           onKeyDown={e => dialogKeys(e, () => { if (!pending) setEditing(undefined) })} aria-labelledby="saved-form-title"
           className="max-h-[calc(100svh-48px)] w-full max-w-[520px] overflow-y-auto border border-[#c79a4e] bg-[#21170f] p-7 text-[#f5e4ba] shadow-2xl">
           <form onSubmit={save} className="grid gap-4">
-            <h2 id="saved-form-title" className="mt-0 mb-1 font-[family-name:var(--font-display)] text-2xl">{editing ? 'Editar Combatente' : 'Criar Combatente'}</h2>
+            <div className="flex items-center justify-between gap-3"><h2 id="saved-form-title" className="mt-0 mb-1 font-[family-name:var(--font-display)] text-2xl">{editing ? 'Editar Combatente' : 'Criar Combatente'}</h2>{editing && <button className={button} type="button" title="Exportar combatente" aria-label="Exportar combatente" onClick={async e => { shareTrigger.current = e.currentTarget; setShareError(''); setShareCode(''); setSharing(true); setShareBusy(true); try { setShareCode(await combatantsService.share(editing.id)) } catch { setShareError('Não foi possível ativar o compartilhamento.') } finally { setShareBusy(false) } }}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 16V3m-5 5 5-5 5 5M4 18v3h16v-3" /></svg></button>}</div>
             {error && <p role="alert" className="m-0 text-[#f08a8a]">{error}</p>}
             <div aria-label="Tipo" className="grid grid-cols-2" role="radiogroup">
               {(['player', 'npc'] as const).map((type, index) => (
@@ -97,6 +134,25 @@ export default function SavedCombatantsScreen({ onBack }: { onBack: () => void }
         </section>
       </div>
     )}
+    {sharing && editing && <ConditionDialog title="Exportar combatente" returnFocusTo={shareTrigger.current} onClose={() => { if (!shareBusy) setSharing(false) }}>
+      <div className="grid gap-4"><p>Envie esse código para outro usuário para que ele possa usar seu combatente.</p>
+        {shareError && <p role="alert">{shareError}</p>}
+        {shareBusy && <p role="status">Aguarde…</p>}
+        {shareCode ? <><label>Código<input className={field} readOnly value={shareCode} onFocus={e => e.currentTarget.select()} /></label><div className="flex flex-wrap gap-2"><button type="button" className={button} onClick={async () => { try { await navigator.clipboard.writeText(shareCode); setShareError('Código copiado.') } catch { setShareError('Não foi possível copiar. Selecione e copie o código.') } }}>Copiar código</button><button type="button" className={button} disabled={shareBusy} onClick={async () => { setShareBusy(true); setShareError(''); try { await combatantsService.unshare(editing.id); setShareCode(''); setShareError('Compartilhamento desativado.') } catch { setShareError('Não foi possível desativar o compartilhamento.') } finally { setShareBusy(false) } }}>Desativar compartilhamento</button></div></> : !shareBusy && <button type="button" className={button} onClick={async () => { setShareBusy(true); setShareError(''); try { setShareCode(await combatantsService.share(editing.id)) } catch { setShareError('Não foi possível ativar o compartilhamento.') } finally { setShareBusy(false) } }}>Ativar compartilhamento</button>}
+        <button className={button} type="button" disabled={shareBusy} onClick={() => setSharing(false)}>Fechar</button></div>
+    </ConditionDialog>}
+    {importing && <ConditionDialog title="Importar combatente" returnFocusTo={shareTrigger.current} onClose={() => { if (!shareBusy) setImporting(false) }}>
+      <form className="grid gap-4" onSubmit={async e => { e.preventDefault(); setShareBusy(true); setShareError(''); setPreview(null); try { setPreview(await combatantsService.preview(importCode.trim())) } catch { setShareError('Código inválido, desativado ou indisponível. Confira e tente novamente.') } finally { setShareBusy(false) } }}>
+        <label>Código do combatente<input className={field} disabled={shareBusy} value={importCode} onChange={e => { setImportCode(e.target.value); setPreview(null); setShareError('') }} required /></label>
+        <button className={button} type="submit" disabled={shareBusy || !importCode.trim()}>Buscar combatente</button>
+        {shareError && <p role="alert">{shareError}</p>}
+        {preview && <><article className="border border-[#806037] bg-[#2a1d13] p-4"><CharacterSprite characterId={preview.characterId} label={`Personagem de ${preview.name}`} size={72} /><h3 className="text-xl">{preview.name}</h3><p>{preview.type === 'player' ? 'Jogador' : 'NPC'} · PV {preview.maximumHitPoints} · CA {preview.armorClass}</p></article></>}
+        <div className="flex flex-wrap justify-end gap-3">
+        <button className={button} type="button" disabled={shareBusy} onClick={() => setImporting(false)}>Cancelar</button>
+        {preview && <button className={button} type="button" disabled={shareBusy} onClick={async () => { setShareBusy(true); setShareError(''); try { const item = await combatantsService.importShared(importCode.trim()); setItems(current => [...(current ?? []), item]); setImporting(false); setRetry(value => value + 1) } catch { setPreview(null); setShareError('Não foi possível importar. O código pode ter sido desativado.') } finally { setShareBusy(false) } }}>Confirmar importação</button>}
+        </div>
+      </form>
+    </ConditionDialog>}
     {picker && <CharacterPickerDialog selectedCharacterId={form.characterId} onClose={() => setPicker(false)} onSelect={id => { setForm({ ...form, characterId: id }); setPicker(false) }} />}
     {deleting && <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4"><section role="dialog" aria-modal="true" onKeyDown={e => dialogKeys(e, () => { if (!pending) setDeleting(null) })} aria-labelledby="delete-title" className="w-full max-w-md border border-[#c79a4e] bg-[#21170f] p-6"><h2 id="delete-title" className="text-xl">Excluir {deleting.name}?</h2><p className="my-4">{combatCount === null ? 'Consultando combates vinculados…' : `Esta ficha está em ${combatCount} ${combatCount === 1 ? 'combate' : 'combates'} e será excluída desses combates.`}</p>{error && <p role="alert">{error}</p>}<div className="flex gap-3"><button autoFocus className={button} disabled={pending} onClick={() => setDeleting(null)}>Cancelar</button><button className={button} disabled={pending || combatCount === null} onClick={remove}>{pending ? 'Excluindo…' : 'Confirmar exclusão'}</button></div></section></div>}
   </div></main>

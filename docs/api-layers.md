@@ -46,6 +46,10 @@ substitui autenticação nem autorização da API.
 | `/combatants/:id/combats/count` | GET | Token Firebase |
 | `/combats` | GET, POST | Token Firebase |
 | `/combats/:id` | GET, PUT, DELETE | Token Firebase |
+| `/pages/combatants`, `/pages/combats` | GET | Token Firebase; filtros e paginação |
+| `/pages/combat/:id/sources` | GET | Token Firebase; fichas dos participantes do próprio combate |
+| `/feedback` | POST | Token Firebase e perfil cadastrado |
+| `/feedback`, `/feedback/:id` | GET | Token Firebase e flag administrativa no banco |
 
 O cadastro da conta e o login acontecem no frontend com o Firebase.
 `POST /profile` cria o perfil do jogo para a identidade autenticada. O campo

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { database, writeTransaction } from '../database.js';
 import type { Combatant as Row } from '../generated/prisma/client.js';
 import type { Combatant, Combatants } from '../models/combatant.js';
@@ -12,6 +13,33 @@ function initiativeRank(value: number | null) {
 }
 
 export const combatants: Combatants = {
+  async share(identity, id) {
+    return writeTransaction(async tx => {
+      const updated = await tx.combatant.updateMany({ where: { id, userId: identity.uid, shareCode: null }, data: { shareCode: randomUUID() } });
+      void updated;
+      const row = await tx.combatant.findFirst({ where: { id, userId: identity.uid }, select: { shareCode: true } });
+      return row?.shareCode ?? null;
+    });
+  },
+  async unshare(identity, id) {
+    const result = await database().combatant.updateMany({ where: { id, userId: identity.uid }, data: { shareCode: null } });
+    return result.count > 0;
+  },
+  async preview(code) {
+    const row = await database().combatant.findUnique({ where: { shareCode: code } });
+    if (!row) return null;
+    const { name, type, characterId, maximumHitPoints, armorClass } = combatant(row);
+    return { name, type, characterId, maximumHitPoints, armorClass };
+  },
+  async importShared(identity, code) {
+    return writeTransaction(async tx => {
+      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM combatants WHERE share_code = ${code}::uuid FOR UPDATE`;
+      if (!locked.length) return null;
+      const row = await tx.combatant.findUnique({ where: { shareCode: code } });
+      if (!row) return null;
+      return combatant(await tx.combatant.create({ data: { userId: identity.uid, name: row.name, type: row.type, characterId: row.characterId, maximumHitPoints: row.maximumHitPoints, armorClass: row.armorClass } }));
+    });
+  },
   async list(identity) {
     const row = await database().appUser.findUnique({
       where: { id: identity.uid },

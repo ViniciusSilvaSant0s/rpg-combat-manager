@@ -11,9 +11,9 @@ function metadata(value: any): { title: string; description: string | null } | n
 function state(value: any): CombatState | null {
   const meta = metadata(value);
   if (!meta || typeof value.started !== 'boolean' || !validVersion(value.version) || !(value.currentParticipantId === null || isUuid(value.currentParticipantId)) || !Array.isArray(value.participants)) return null;
-  if (!value.participants.every((p: ParticipantInput) => p && isUuid(p.id) && isUuid(p.combatantId) && int(p.currentHitPoints) && (p.additionalHitPoints === null || (Number.isSafeInteger(p.additionalHitPoints) && p.additionalHitPoints >= 0)) && (p.initiative === null || int(p.initiative)) && (p.naturalInitiative === null || p.naturalInitiative === 1 || p.naturalInitiative === 20) && Array.isArray(p.conditions) && p.conditions.every(c => typeof c === 'string' && /^[a-z0-9-]{1,64}$/.test(c)) && new Set(p.conditions).size === p.conditions.length)) return null;
+  if (!value.participants.every((p: ParticipantInput) => p && isUuid(p.id) && isUuid(p.combatantId) && int(p.currentHitPoints) && (p.additionalHitPoints === null || (Number.isSafeInteger(p.additionalHitPoints) && p.additionalHitPoints >= 0)) && (p.additionalArmorClass === undefined || (int(p.additionalArmorClass) && p.additionalArmorClass >= 0)) && (p.initiative === null || int(p.initiative)) && (p.naturalInitiative === null || p.naturalInitiative === 1 || p.naturalInitiative === 20) && Array.isArray(p.conditions) && p.conditions.every(c => typeof c === 'string' && /^[a-z0-9-]{1,64}$/.test(c)) && new Set(p.conditions).size === p.conditions.length)) return null;
   const participants = value.participants.map((p: ParticipantInput) => ({
-    ...p, id: p.id.toLowerCase(), combatantId: p.combatantId.toLowerCase(),
+    ...p, additionalArmorClass: p.additionalArmorClass ?? 0, id: p.id.toLowerCase(), combatantId: p.combatantId.toLowerCase(),
   })) as ParticipantInput[];
   const currentParticipantId = value.currentParticipantId?.toLowerCase() ?? null;
   if (new Set(participants.map(p => p.id)).size !== participants.length || (currentParticipantId !== null && !participants.some(p => p.id === currentParticipantId))) return null;

@@ -85,6 +85,7 @@ function CombatantFormDialog({ combatant, onClose, onSave, returnFocusTo, tempor
       currentHitPoints,
       maximumHitPoints,
       additionalHitPoints,
+      ...(temporaryOnly ? { additionalArmorClass: Number(formData.get('additionalArmorClass')) } : {}),
       armorClass: Number(formData.get('armorClass')),
       naturalInitiative,
       initiative: initiativeValue === '' ? null : Number(initiativeValue),
@@ -169,11 +170,11 @@ function CombatantFormDialog({ combatant, onClose, onSave, returnFocusTo, tempor
           <fieldset className="m-0 min-w-0 border-0 p-0">
             <legend className="mb-1.5 p-0 font-semibold"><CombatIcon name="heart" />PV (Pontos de Vida)</legend>
             <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-2">
-              <label className="sr-only" htmlFor="current-hit-points">
-                Vida atual
-              </label>
+              <label className="grid min-w-0 gap-1 text-xs text-[#c2b69f]" htmlFor="current-hit-points">
+                Atual
               <input
-                className="min-h-10 w-full border border-[#8a6a38] bg-[#100c09] px-2 text-inherit focus-visible:outline-3 focus-visible:outline-[#f8df9d]"
+                aria-label="Vida atual"
+                className="min-h-10 w-full min-w-0 border border-[#8a6a38] bg-[#100c09] px-2 text-base text-[#f5e4ba] focus-visible:outline-3 focus-visible:outline-[#f8df9d]"
                 defaultValue={combatant?.currentHitPoints}
                 id="current-hit-points"
                 name="currentHitPoints"
@@ -182,12 +183,13 @@ function CombatantFormDialog({ combatant, onClose, onSave, returnFocusTo, tempor
                 step="1"
                 type="number"
               />
-              <span className="text-xl font-bold text-[#d7af66]" aria-hidden="true">/</span>
-              <label className="sr-only" htmlFor="maximum-hit-points">
-                Vida máxima
               </label>
+              <span className="flex h-10 items-center self-end text-xl font-bold text-[#d7af66]" aria-hidden="true">/</span>
+              <label className="grid min-w-0 gap-1 text-xs text-[#c2b69f]" htmlFor="maximum-hit-points">
+                {temporaryOnly ? 'Máximo (fixo)' : 'Máximo'}
               <input
-                className="min-h-10 w-full border border-[#8a6a38] bg-[#100c09] px-2 text-inherit focus-visible:outline-3 focus-visible:outline-[#f8df9d]"
+                aria-label="Vida máxima"
+                className={`min-h-10 w-full min-w-0 border px-2 text-base focus-visible:outline-3 focus-visible:outline-[#f8df9d] ${temporaryOnly ? 'border-[#66553c] bg-[#302a22] text-[#c2b69f]' : 'border-[#8a6a38] bg-[#100c09] text-[#f5e4ba]'}`}
                 defaultValue={combatant?.maximumHitPoints}
                 id="maximum-hit-points"
                 name="maximumHitPoints"
@@ -197,12 +199,13 @@ function CombatantFormDialog({ combatant, onClose, onSave, returnFocusTo, tempor
                 step="1"
                 type="number"
               />
-              <span className="text-xl font-bold text-[#d7af66]" aria-hidden="true">-</span>
-              <label className="sr-only" htmlFor="additional-hit-points">
-                Vida adicional
               </label>
+              <span className="flex h-10 items-center self-end text-xl font-bold text-[#d7af66]" aria-hidden="true">-</span>
+              <label className="grid min-w-0 gap-1 text-xs text-[#c2b69f]" htmlFor="additional-hit-points">
+                Adicional
               <input
-                className="min-h-10 w-full border border-[#8a6a38] bg-[#100c09] px-2 text-inherit focus-visible:outline-3 focus-visible:outline-[#f8df9d]"
+                aria-label="Vida adicional"
+                className="min-h-10 w-full min-w-0 border border-[#8a6a38] bg-[#100c09] px-2 text-base text-[#f5e4ba] focus-visible:outline-3 focus-visible:outline-[#f8df9d]"
                 defaultValue={combatant?.additionalHitPoints ?? ''}
                 id="additional-hit-points"
                 min="0"
@@ -211,12 +214,16 @@ function CombatantFormDialog({ combatant, onClose, onSave, returnFocusTo, tempor
                 step="1"
                 type="number"
               />
+              </label>
             </div>
           </fieldset>
-          <label className="grid gap-1.5 text-sm font-semibold">
-            <><CombatIcon name="shield" />CA (Classe de Armadura)</>
+          <fieldset className="m-0 min-w-0 border-0 p-0">
+            <legend className="mb-1.5 p-0 text-sm font-semibold"><CombatIcon name="shield" />CA (Classe de Armadura)</legend>
+            <div className={temporaryOnly ? "grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2" : "grid"}>
+            <label className="grid min-w-0 gap-1 text-xs text-[#c2b69f]">{temporaryOnly ? 'Base (fixa)' : 'Base'}
             <input
-              className="min-h-10 border border-[#8a6a38] bg-[#100c09] px-2 font-normal text-inherit focus-visible:outline-3 focus-visible:outline-[#f8df9d]"
+              aria-label="CA (Classe de Armadura)"
+              className={`min-h-10 w-full min-w-0 border px-2 text-base font-normal focus-visible:outline-3 focus-visible:outline-[#f8df9d] ${temporaryOnly ? 'border-[#66553c] bg-[#302a22] text-[#c2b69f]' : 'border-[#8a6a38] bg-[#100c09] text-[#f5e4ba]'}`}
               defaultValue={combatant?.armorClass}
               min="0"
               name="armorClass"
@@ -225,7 +232,10 @@ function CombatantFormDialog({ combatant, onClose, onSave, returnFocusTo, tempor
               step="1"
               type="number"
             />
-          </label>
+            </label>
+            {temporaryOnly && <><span className="flex h-10 items-center text-xl font-bold text-[#d7af66]" aria-hidden="true">+</span><label className="grid min-w-0 gap-1 text-xs text-[#c2b69f]">Adicional<input aria-label="CA adicional" className="min-h-10 w-full min-w-0 border border-[#8a6a38] bg-[#100c09] px-2 text-base text-[#f5e4ba] focus-visible:outline-3 focus-visible:outline-[#f8df9d]" name="additionalArmorClass" type="number" min="0" max="9999999999" step="1" required defaultValue={combatant?.additionalArmorClass ?? 0} /></label></>}
+            </div>
+          </fieldset>
           <div className="flex flex-wrap items-end gap-4">
             <label className="grid w-24 shrink-0 gap-1.5 text-sm font-semibold">
               <span><CombatIcon name="thunder" />Iniciativa</span>
@@ -246,7 +256,7 @@ function CombatantFormDialog({ combatant, onClose, onSave, returnFocusTo, tempor
                     checked={naturalInitiative === natural}
                     onChange={(event) => {
                       setNaturalInitiative(event.target.checked ? natural : null)
-                      if (event.target.checked && initiative.trim() === '') setInitiative(String(natural))
+                      if (event.target.checked) setInitiative(String(natural))
                     }}
                   />
                   {natural} Natural

@@ -17,6 +17,8 @@ model AppUser {
   id          String      @id @db.VarChar(128)
   email       String?     @db.VarChar(320)
   displayName String?     @map("display_name") @db.VarChar(255)
+  admin       Boolean     @default(false)
+  feedbacks   Feedback[]
   nickname    String      @db.VarChar(20)
   birthDate   DateTime    @map("birth_date") @db.Date
   createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz
@@ -37,6 +39,7 @@ model Combatant {
   characterId      String?             @map("character_id") @db.VarChar(64)
   maximumHitPoints BigInt              @map("maximum_hit_points")
   armorClass       BigInt              @map("armor_class")
+  shareCode        String?             @unique @map("share_code") @db.Uuid
   createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   participants     CombatParticipant[]
@@ -72,6 +75,7 @@ model CombatParticipant {
   position            Int
   currentHitPoints    BigInt                       @map("current_hit_points")
   additionalHitPoints BigInt?                      @map("additional_hit_points")
+  additionalArmorClass BigInt                      @default(0) @map("additional_armor_class")
   initiative          BigInt?
   naturalInitiative   Int?                         @map("natural_initiative")
   conditions          CombatParticipantCondition[]
@@ -89,4 +93,16 @@ model CombatParticipantCondition {
 
   @@id([participantId, conditionId])
   @@map("combat_participant_conditions")
+}
+
+model Feedback {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String   @map("user_id") @db.VarChar(128)
+  user        AppUser  @relation(fields: [userId], references: [id])
+  title       String   @db.VarChar(255)
+  description String   @db.Text
+  type        String   @db.VarChar(16)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  @@index([type, createdAt, id])
+  @@map("feedback")
 }

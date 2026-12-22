@@ -54,6 +54,7 @@ function isCombatant(value: unknown): value is Omit<Combatant, 'conditions'> & {
     && (combatant.additionalHitPoints === undefined
       || combatant.additionalHitPoints === null
       || (isInteger(combatant.additionalHitPoints) && combatant.additionalHitPoints >= 0))
+    && (combatant.additionalArmorClass === undefined || (isInteger(combatant.additionalArmorClass) && combatant.additionalArmorClass >= 0 && Number.isSafeInteger(combatant.additionalArmorClass)))
     && isInteger(combatant.armorClass)
     && combatant.armorClass >= 0
     && (combatant.initiative === null || isInteger(combatant.initiative))

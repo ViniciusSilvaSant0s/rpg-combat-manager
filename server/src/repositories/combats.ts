@@ -18,6 +18,7 @@ function combat(row: Prisma.CombatGetPayload<{ include: typeof details }>): Comb
       combatantId: p.combatantId,
       currentHitPoints: Number(p.currentHitPoints),
       additionalHitPoints: p.additionalHitPoints === null ? null : Number(p.additionalHitPoints),
+      additionalArmorClass: Number(p.additionalArmorClass),
       initiative: p.initiative === null ? null : Number(p.initiative),
       naturalInitiative: p.naturalInitiative === 1 || p.naturalInitiative === 20 ? p.naturalInitiative : null,
       conditions: p.conditions.map(c => c.conditionId),
@@ -66,7 +67,7 @@ export const combats: Combats = {
           await tx.combatParticipant.create({
             data: {
               id: p.id, combatId: id, combatantId: p.combatantId, position,
-              currentHitPoints: p.currentHitPoints, additionalHitPoints: p.additionalHitPoints,
+              currentHitPoints: p.currentHitPoints, additionalHitPoints: p.additionalHitPoints, additionalArmorClass: p.additionalArmorClass ?? 0,
               initiative: p.initiative, naturalInitiative: p.naturalInitiative,
               conditions: { create: p.conditions.map(conditionId => ({ conditionId })) },
             },

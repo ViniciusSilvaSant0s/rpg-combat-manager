@@ -1,3 +1,4 @@
+import CombatantTypeTag from '../components/CombatantTypeTag'
 import { orderCombatants } from '../combatantOrder'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import type { Combatant } from '../types/combatant'
@@ -7,6 +8,7 @@ import CharacterSprite from '../components/CharacterSprite'
 import type { ConditionId } from '../conditions'
 import ConditionList from '../components/ConditionDisplay'
 import CombatConditionsDialog from '../components/CombatConditionsDialog'
+import { ConditionDialog } from '../components/ConditionPickerDialog'
 
 type CombatAction = 'attack' | 'heal'
 
@@ -66,12 +68,18 @@ function CombatScreen({ combatants, onCombatantsChange, initialCombatantId, onCu
   const orderedCombatants = orderCombatants(combatants)
   const [currentCombatantId, setCurrentCombatantId] = useState(initialCombatantId ?? orderedCombatants[0]?.id ?? '')
   const [history, setHistory] = useState<CombatHistoryEntry[]>([])
+  const [editingStatsId, setEditingStatsId] = useState<string | null>(null)
+  const statsTriggerReference = useRef<HTMLElement | null>(null)
+  const editingStats = combatants.find((combatant) => combatant.id === editingStatsId)
   const [isConditionFlowOpen, setIsConditionFlowOpen] = useState(false)
   const [pendingAction, setPendingAction] = useState<CombatAction | null>(null)
   const [pendingHealing, setPendingHealing] = useState<PendingHealing | null>(null)
-  const [selectedCombatant, setSelectedCombatant] = useState<Combatant | null>(null)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [selectingAmount, setSelectingAmount] = useState(false)
+  const selectedCombatants = combatants.filter((combatant) => selectedIds.includes(combatant.id))
+  const selectedCombatant = selectingAmount ? selectedCombatants[0] : null
   const [amountError, setAmountError] = useState<string | null>(null)
-  const [hitPointChange, setHitPointChange] = useState<HitPointChange | null>(null)
+  const [hitPointChange, setHitPointChange] = useState<HitPointChange[]>([])
   const [targetPage, setTargetPage] = useState(0)
   const [targetPageCapacity, setTargetPageCapacity] = useState(1)
   const dialogReference = useRef<HTMLElement>(null)
@@ -98,9 +106,9 @@ function CombatScreen({ combatants, onCombatantsChange, initialCombatantId, onCu
   }, [isDialogOpen, selectedCombatant, pendingHealing])
 
   useEffect(() => {
-    if (!hitPointChange) return
+    if (!hitPointChange.length) return
 
-    const timeout = window.setTimeout(() => setHitPointChange(null), 1400)
+    const timeout = window.setTimeout(() => setHitPointChange([]), 1400)
     return () => window.clearTimeout(timeout)
   }, [hitPointChange])
 
@@ -113,7 +121,7 @@ function CombatScreen({ combatants, onCombatantsChange, initialCombatantId, onCu
 
       const gridStyle = window.getComputedStyle(grid)
       const columns = gridStyle.gridTemplateColumns.split(' ').filter(Boolean).length
-      const cardHeight = Number.parseFloat(gridStyle.getPropertyValue('--combatant-target-card-height')) || 112
+      const cardHeight = Number.parseFloat(gridStyle.getPropertyValue('--combatant-target-card-height')) || 140
       const rowGap = Number.parseFloat(gridStyle.rowGap) || 0
       const rows = Math.max(1, Math.floor((grid.clientHeight + rowGap) / (cardHeight + rowGap)))
       const capacity = Math.max(1, columns * rows)
@@ -136,7 +144,8 @@ function CombatScreen({ combatants, onCombatantsChange, initialCombatantId, onCu
   function closeDialog() {
     setPendingAction(null)
     setPendingHealing(null)
-    setSelectedCombatant(null)
+    setSelectingAmount(false)
+    setSelectedIds([])
     setAmountError(null)
   }
 
@@ -189,7 +198,7 @@ function CombatScreen({ combatants, onCombatantsChange, initialCombatantId, onCu
     }
 
     if (pendingAction === 'heal') {
-      const excess = selectedCombatant.currentHitPoints + amount - selectedCombatant.maximumHitPoints
+      const excess = Math.max(...selectedCombatants.map((combatant) => combatant.currentHitPoints + amount - combatant.maximumHitPoints))
 
       if (excess > 0) {
         setPendingHealing({ amount, excess })
@@ -204,9 +213,10 @@ function CombatScreen({ combatants, onCombatantsChange, initialCombatantId, onCu
     if (!pendingAction || !selectedCombatant) return
 
     rememberCurrentState()
-    let amountApplied = 0
+    const changes: HitPointChange[] = []
     onCombatantsChange(combatants.map((combatant) => {
-      if (combatant.id !== selectedCombatant.id) return combatant
+      if (!selectedIds.includes(combatant.id)) return combatant
+      let amountApplied = 0
 
       if (pendingAction === 'attack') {
         const currentAdditionalHitPoints = combatant.additionalHitPoints ?? 0
@@ -214,6 +224,7 @@ function CombatScreen({ combatants, onCombatantsChange, initialCombatantId, onCu
         const additionalHitPoints = currentAdditionalHitPoints - additionalDamage
         const damageToCurrentHitPoints = amount - additionalDamage
         amountApplied = -amount
+        changes.push({ id: crypto.randomUUID(), combatantId: combatant.id, amount: amountApplied })
 
         return {
           ...combatant,
@@ -228,24 +239,21 @@ function CombatScreen({ combatants, onCombatantsChange, initialCombatantId, onCu
       )
       const restoredHitPoints = currentHitPoints - combatant.currentHitPoints
       const additionalHitPoints = convertHealingExcess && pendingHealing
-        ? (combatant.additionalHitPoints ?? 0) + pendingHealing.excess
+        ? (combatant.additionalHitPoints ?? 0) + Math.max(0, combatant.currentHitPoints + amount - combatant.maximumHitPoints)
         : combatant.additionalHitPoints
-      amountApplied = restoredHitPoints + (convertHealingExcess && pendingHealing ? pendingHealing.excess : 0)
+      amountApplied = restoredHitPoints + (convertHealingExcess && pendingHealing ? Math.max(0, combatant.currentHitPoints + amount - combatant.maximumHitPoints) : 0)
+      changes.push({ id: crypto.randomUUID(), combatantId: combatant.id, amount: amountApplied })
 
       return { ...combatant, currentHitPoints, additionalHitPoints }
     }))
-    setHitPointChange({
-      id: crypto.randomUUID(),
-      combatantId: selectedCombatant.id,
-      amount: amountApplied,
-    })
+    setHitPointChange(changes)
     closeDialog()
   }
 
   function undoLastAction() {
     const previousState = history.at(-1)
     if (!previousState) return
-    setHitPointChange(null)
+    setHitPointChange([])
     onCombatantsChange(previousState.combatants)
     setCurrentCombatantId(previousState.currentCombatantId)
     onCurrentCombatantChange?.(previousState.currentCombatantId)
@@ -263,6 +271,30 @@ function CombatScreen({ combatants, onCombatantsChange, initialCombatantId, onCu
         : combatant))
     }
     setIsConditionFlowOpen(false)
+  }
+
+  function saveStats(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!editingStats) return
+    const form = new FormData(event.currentTarget)
+    const currentHitPoints = Number(form.get('currentHitPoints'))
+    const additionalHitPoints = Number(form.get('additionalHitPoints'))
+    const additionalArmorClass = Number(form.get('additionalArmorClass'))
+    if (![currentHitPoints, additionalHitPoints, additionalArmorClass].every(Number.isSafeInteger)
+      || currentHitPoints > editingStats.maximumHitPoints || Math.abs(currentHitPoints) > 9999999999
+      || additionalHitPoints < 0 || additionalArmorClass < 0 || additionalArmorClass > 9999999999) return
+    if (currentHitPoints !== editingStats.currentHitPoints || additionalHitPoints !== (editingStats.additionalHitPoints ?? 0) || additionalArmorClass !== (editingStats.additionalArmorClass ?? 0)) {
+      rememberCurrentState()
+      onCombatantsChange(combatants.map((combatant) => combatant.id === editingStats.id
+        ? { ...combatant, currentHitPoints, additionalHitPoints: additionalHitPoints || null, additionalArmorClass }
+        : combatant))
+    }
+    setEditingStatsId(null)
+  }
+
+  function openStats(combatant: Combatant, trigger: HTMLElement) {
+    statsTriggerReference.current = trigger
+    setEditingStatsId(combatant.id)
   }
 
   function removeCondition(combatantId: string, conditionId: ConditionId) {
@@ -284,8 +316,8 @@ function CombatScreen({ combatants, onCombatantsChange, initialCombatantId, onCu
   )
 
   return (
-    <main aria-label="Combate em andamento" className={`${onExit ? 'saved-combat-screen' : ''} min-h-[100svh] bg-[radial-gradient(circle_at_50%_0%,rgba(166,119,48,0.2),transparent_42%),linear-gradient(135deg,rgba(22,15,10,0.9),rgba(8,7,7,0.96))]`}>
-      <div className="combat-content pb-24" inert={isDialogOpen || isConditionFlowOpen} aria-hidden={isDialogOpen || isConditionFlowOpen ? true : undefined}>
+    <main aria-label="Combate em andamento" className={`${onExit ? 'saved-combat-screen' : ''} min-h-[100svh] bg-[#160f0a]`}>
+      <div className="combat-content pb-24" inert={isDialogOpen || isConditionFlowOpen || !!editingStats} aria-hidden={isDialogOpen || isConditionFlowOpen || editingStats ? true : undefined}>
       <header className="combat-header border-b border-[rgba(199,154,78,0.5)] px-6 py-5 max-[620px]:px-4">
         {onExit && <div className="flex items-center justify-between gap-2"><button type="button" className="text-[#f5e4ba] underline" onClick={onExit}>← Gerenciar combate</button><span role="status" className="text-sm text-[#d7af66]">{saveStatus}</span></div>}
         <p className="m-0 font-[family-name:var(--font-ui)] text-xs font-bold tracking-[0.2em] text-[#d7af66] uppercase">Próximos combatentes</p>
@@ -294,15 +326,18 @@ function CombatScreen({ combatants, onCombatantsChange, initialCombatantId, onCu
           className="mt-2.5 flex gap-2.5 overflow-x-auto pb-2"
         >
           {upcomingCombatants.map((combatant) => (
-            <article className={`combat-upcoming-card relative min-w-[260px] ${upcomingCombatants.length >= 4 ? 'flex-1' : 'flex-[0_0_260px]'} border bg-[rgba(30,21,14,0.78)] p-3 ${combatant.type === 'player' ? 'border-[#82bde8]' : 'border-[#d57d68]'}`} key={combatant.id}>
+            <article className={`combat-upcoming-card relative min-w-[260px] ${upcomingCombatants.length >= 4 ? 'flex-1' : 'flex-[0_0_260px]'} border bg-[rgba(30,21,14,0.78)] p-3 border-[#8a6a38]`} key={combatant.id}>
               <CharacterSprite characterId={combatant.characterId} label={`Personagem de ${combatant.name}`} className="mx-auto mb-2" />
+              <CombatantTypeTag type={combatant.type} />
               <h2 className="m-0 font-[family-name:var(--font-display)] text-lg">{combatant.name}</h2>
-              {onExit ? <PagedConditions ids={combatant.conditions} onRemove={id => removeCondition(combatant.id, id)} /> : <ConditionList compact conditionIds={combatant.conditions} onRemove={(id) => removeCondition(combatant.id, id)} />}
-              <div className="combat-card-stats"><p className="mt-1.5 mb-0"><CombatIcon name="heart" />PV: {combatant.currentHitPoints} / {combatant.maximumHitPoints}{combatant.additionalHitPoints && combatant.additionalHitPoints > 0 ? ` - ${combatant.additionalHitPoints}` : ''}</p>
-              <p className="mt-1.5 mb-0"><CombatIcon name="shield" />Defesa: {combatant.armorClass}</p></div>
+              <div className="flow-root min-h-[44px]">
+                {onExit ? <PagedConditions ids={combatant.conditions} onRemove={id => removeCondition(combatant.id, id)} /> : <ConditionList compact conditionIds={combatant.conditions} onRemove={(id) => removeCondition(combatant.id, id)} />}
+              </div>
+              <div className="combat-card-stats"><button type="button" aria-label={`Editar PV de ${combatant.name}`} onClick={(event) => openStats(combatant, event.currentTarget)} className="mt-1.5 mb-0 hover:underline focus-visible:outline-2"><CombatIcon name="heart" />PV: {combatant.currentHitPoints} / {combatant.maximumHitPoints}{combatant.additionalHitPoints && combatant.additionalHitPoints > 0 ? ` - ${combatant.additionalHitPoints}` : ''}</button>
+              <button type="button" aria-label={`Editar CA de ${combatant.name}`} onClick={(event) => openStats(combatant, event.currentTarget)} className="mt-1.5 mb-0 hover:underline focus-visible:outline-2"><CombatIcon name="shield" />Defesa: {combatant.armorClass}{(combatant.additionalArmorClass ?? 0) > 0 ? ` + ${combatant.additionalArmorClass}` : ''}</button></div>
               <p className="mt-1.5 mb-0"><CombatIcon name="thunder" />Iniciativa: {combatant.initiative ?? '—'}</p>
-              {hitPointChange?.combatantId === combatant.id ? (
-                <HitPointChangeFeedback change={hitPointChange} />
+              {hitPointChange.some((change) => change.combatantId === combatant.id) ? (
+                <HitPointChangeFeedback change={hitPointChange.find((change) => change.combatantId === combatant.id)!} />
               ) : null}
             </article>
           ))}
@@ -314,17 +349,20 @@ function CombatScreen({ combatants, onCombatantsChange, initialCombatantId, onCu
         <h1 id="combat-title" className="combat-title mt-3 mb-6 text-center font-[family-name:var(--font-display)] text-3xl font-semibold text-[#f5e4ba]">Combate em andamento</h1>
         <article
           aria-label={`Combatente atual: ${currentCombatant.name}`}
-          className={`combat-current-card relative w-full max-w-[460px] border bg-[rgba(30,21,14,0.86)] p-[clamp(28px,5vw,48px)] text-center shadow-[0_16px_38px_rgba(0,0,0,0.3)] ${currentCombatant.type === 'player' ? 'border-[#82bde8]' : 'border-[#d57d68]'}`}
+          className={`combat-current-card relative w-full max-w-[460px] border bg-[rgba(30,21,14,0.86)] p-[clamp(28px,5vw,48px)] text-center shadow-[0_16px_38px_rgba(0,0,0,0.3)] border-[#8a6a38]`}
         >
           <CharacterSprite characterId={currentCombatant.characterId} label={`Personagem de ${currentCombatant.name}`} className="mx-auto mb-2" />
+              <CombatantTypeTag type={currentCombatant.type} />
           <h2 className="m-0 font-[family-name:var(--font-display)] text-[clamp(2rem,5vw,3.2rem)]">{currentCombatant.name}</h2>
           <p className="mt-1.5 mb-0 text-[#d6c4a2]">{currentCombatant.type === 'player' ? 'Jogador' : 'NPC'}</p>
-          {onExit ? <PagedConditions ids={currentCombatant.conditions} onRemove={id => removeCondition(currentCombatant.id, id)} /> : <ConditionList conditionIds={currentCombatant.conditions} onRemove={(id) => removeCondition(currentCombatant.id, id)} />}
-          <div className="combat-card-stats combat-card-stats--current"><p className="mt-1.5 mb-0 font-bold text-[#f08a8a]"><CombatIcon name="heart" />PV: {currentCombatant.currentHitPoints} / {currentCombatant.maximumHitPoints}{currentCombatant.additionalHitPoints && currentCombatant.additionalHitPoints > 0 ? ` - ${currentCombatant.additionalHitPoints}` : ''}</p>
-          <p className="mt-1.5 mb-0 font-bold text-[#94bce9]"><CombatIcon name="shield" />Defesa: {currentCombatant.armorClass}</p></div>
+          <div className={`flow-root ${onExit ? 'min-h-[44px]' : 'min-h-[58px]'}`}>
+            {onExit ? <PagedConditions ids={currentCombatant.conditions} onRemove={id => removeCondition(currentCombatant.id, id)} /> : <ConditionList conditionIds={currentCombatant.conditions} onRemove={(id) => removeCondition(currentCombatant.id, id)} />}
+          </div>
+          <div className="combat-card-stats combat-card-stats--current"><button type="button" aria-label={`Editar PV de ${currentCombatant.name}`} onClick={(event) => openStats(currentCombatant, event.currentTarget)} className="mt-1.5 mb-0 font-bold text-[#f08a8a] hover:underline focus-visible:outline-2"><CombatIcon name="heart" />PV: {currentCombatant.currentHitPoints} / {currentCombatant.maximumHitPoints}{currentCombatant.additionalHitPoints && currentCombatant.additionalHitPoints > 0 ? ` - ${currentCombatant.additionalHitPoints}` : ''}</button>
+          <button type="button" aria-label={`Editar CA de ${currentCombatant.name}`} onClick={(event) => openStats(currentCombatant, event.currentTarget)} className="mt-1.5 mb-0 font-bold text-[#94bce9] hover:underline focus-visible:outline-2"><CombatIcon name="shield" />Defesa: {currentCombatant.armorClass}{(currentCombatant.additionalArmorClass ?? 0) > 0 ? ` + ${currentCombatant.additionalArmorClass}` : ''}</button></div>
           <p className="mt-1.5 mb-0"><CombatIcon name="thunder" />Iniciativa: {currentCombatant.initiative ?? '—'}</p>
-          {hitPointChange?.combatantId === currentCombatant.id ? (
-            <HitPointChangeFeedback change={hitPointChange} />
+          {hitPointChange.some((change) => change.combatantId === currentCombatant.id) ? (
+            <HitPointChangeFeedback change={hitPointChange.find((change) => change.combatantId === currentCombatant.id)!} />
           ) : null}
         </article>
         <div className="combat-actions mt-[18px] grid w-full max-w-[460px] grid-cols-3 gap-2.5 max-[620px]:grid-cols-1" aria-label="Ações de combate">
@@ -344,6 +382,41 @@ function CombatScreen({ combatants, onCombatantsChange, initialCombatantId, onCu
       }}>Adicionar Condição / Bônus</PixelCornerFrame>
       </div>
 
+      {editingStats ? <ConditionDialog title={`Atributos de ${editingStats.name}`} onClose={() => setEditingStatsId(null)} returnFocusTo={statsTriggerReference.current}>
+        <form className="grid gap-4" onSubmit={saveStats}>
+          <fieldset className="m-0 min-w-0 border-0 p-0">
+            <legend className="mb-1.5 p-0 font-semibold text-[#f08a8a]"><CombatIcon name="heart" />PV (Pontos de Vida)</legend>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+              <label className="grid min-w-0 gap-1 text-xs text-[#c2b69f]" htmlFor="stats-current-hp">Atual
+                <input id="stats-current-hp" aria-label="PV atual" className="min-h-10 w-full min-w-0 border border-[#8a6a38] bg-[#100c09] px-2 text-base text-[#f5e4ba] focus-visible:outline-3 focus-visible:outline-[#f8df9d]" name="currentHitPoints" type="number" step="1" min="-9999999999" max={editingStats.maximumHitPoints} required defaultValue={editingStats.currentHitPoints} />
+              </label>
+              <span className="flex h-10 items-center self-end text-xl font-bold text-[#d7af66]" aria-hidden="true">/</span>
+              <div className="grid min-w-0 gap-1 text-xs text-[#c2b69f]" aria-label={`PV máximo: ${editingStats.maximumHitPoints}`}>
+                <span>Máximo (fixo)</span>
+                <span className="flex min-h-10 items-center border border-[#66553c] bg-[#302a22] px-2 text-base">{editingStats.maximumHitPoints}</span>
+              </div>
+              <span className="flex h-10 items-center self-end text-xl font-bold text-[#d7af66]" aria-hidden="true">-</span>
+              <label className="grid min-w-0 gap-1 text-xs text-[#c2b69f]" htmlFor="stats-additional-hp">Adicional
+                <input id="stats-additional-hp" aria-label="PV adicional" className="min-h-10 w-full min-w-0 border border-[#8a6a38] bg-[#100c09] px-2 text-base text-[#f5e4ba] focus-visible:outline-3 focus-visible:outline-[#f8df9d]" name="additionalHitPoints" type="number" step="1" min="0" max="9007199254740991" required defaultValue={editingStats.additionalHitPoints ?? 0} />
+              </label>
+            </div>
+          </fieldset>
+          <fieldset className="m-0 min-w-0 border-0 p-0">
+            <legend className="mb-1.5 p-0 font-semibold text-[#94bce9]"><CombatIcon name="shield" />CA (Classe de Armadura)</legend>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+              <label className="grid min-w-0 gap-1 text-xs text-[#c2b69f]" htmlFor="stats-base-ac">Base (fixa)
+                <input id="stats-base-ac" aria-label="CA base" className="min-h-10 w-full min-w-0 border border-[#66553c] bg-[#302a22] px-2 text-base" type="number" value={editingStats.armorClass} readOnly />
+              </label>
+              <span className="flex h-10 items-center self-end text-xl font-bold text-[#d7af66]" aria-hidden="true">+</span>
+              <label className="grid min-w-0 gap-1 text-xs text-[#c2b69f]" htmlFor="stats-additional-ac">Adicional
+                <input id="stats-additional-ac" aria-label="CA adicional" className="min-h-10 w-full min-w-0 border border-[#8a6a38] bg-[#100c09] px-2 text-base text-[#f5e4ba] focus-visible:outline-3 focus-visible:outline-[#f8df9d]" name="additionalArmorClass" type="number" step="1" min="0" max="9999999999" required defaultValue={editingStats.additionalArmorClass ?? 0} />
+              </label>
+            </div>
+          </fieldset>
+          <div className="condition-dialog-actions"><PixelCornerFrame as="button" className="condition-action" type="button" onClick={() => setEditingStatsId(null)}>Cancelar</PixelCornerFrame><PixelCornerFrame as="button" className="condition-action condition-action--primary" type="submit">Salvar</PixelCornerFrame></div>
+        </form>
+      </ConditionDialog> : null}
+
       {isConditionFlowOpen ? <CombatConditionsDialog combatants={orderedCombatants}
         returnFocusTo={conditionTriggerReference.current}
         onConfirm={applyConditions} onClose={() => setIsConditionFlowOpen(false)} /> : null}
@@ -362,7 +435,7 @@ function CombatScreen({ combatants, onCombatantsChange, initialCombatantId, onCu
               pendingHealing ? (
                 <div className="grid gap-4">
                   <h2 id="combat-action-title" className="mt-0 font-[family-name:var(--font-display)] text-2xl">Excedente de cura</h2>
-                  <p className="m-0">A cura excede a vida máxima em {pendingHealing.excess} {pendingHealing.excess === 1 ? 'ponto' : 'pontos'}. Deseja adicionar esse excedente à vida adicional de {selectedCombatant.name}?</p>
+                  <p className="m-0">A cura excede a vida máxima de pelo menos um alvo. Deseja adicionar o excedente de cada alvo à sua vida adicional?</p>
                   <div className="flex flex-wrap justify-end gap-3">
                     <PixelCornerFrame as="button" className="min-h-11 cursor-pointer border border-[rgba(211,173,103,0.62)] bg-[rgba(93,67,39,0.72)] px-4 py-2 font-bold text-[#f3dfb4] hover:border-[#e4bc6e] hover:bg-[rgba(124,91,51,0.85)] focus-visible:outline-3 focus-visible:outline-[#f8df9d] focus-visible:outline-offset-2" type="button" onClick={() => commitAction(pendingHealing.amount, false)}>Não, descartar excedente</PixelCornerFrame>
                     <PixelCornerFrame as="button" className="min-h-11 cursor-pointer border border-[#f3d38a] bg-linear-to-br from-[#d5a951] to-[#a8742c] px-4 py-2 font-bold text-[#26180b] hover:from-[#e6bb61] hover:to-[#bd8637] focus-visible:outline-3 focus-visible:outline-[#f8df9d] focus-visible:outline-offset-2" type="button" onClick={() => commitAction(pendingHealing.amount, true)}>Sim, adicionar à vida adicional</PixelCornerFrame>
@@ -370,34 +443,37 @@ function CombatScreen({ combatants, onCombatantsChange, initialCombatantId, onCu
                 </div>
               ) : (
                 <form className="grid gap-4" onSubmit={applyAction}>
-                  <h2 id="combat-action-title" className="mt-0 font-[family-name:var(--font-display)] text-2xl">Aplicar {pendingAction === 'attack' ? 'dano' : 'cura'} em {selectedCombatant.name}</h2>
+                  <h2 id="combat-action-title" className="mt-0 font-[family-name:var(--font-display)] text-2xl">Aplicar {pendingAction === 'attack' ? 'dano' : 'cura'} em {selectedCombatants.length === 1 ? selectedCombatant.name : `${selectedCombatants.length} alvos`}</h2>
                   {amountError ? <p className="text-[#f08a8a]" role="alert">{amountError}</p> : null}
                   <label className="grid gap-1.5">
                     {amountLabel}
                     <input className="min-h-10 border border-[#8a6a38] bg-[#100c09] px-2 text-inherit focus-visible:outline-3 focus-visible:outline-[#f8df9d]" min="1" name="amount" required step="1" type="number" />
                   </label>
                   <div className="flex justify-end gap-3">
-                    <PixelCornerFrame as="button" className="min-h-11 cursor-pointer border border-[rgba(211,173,103,0.62)] bg-[rgba(93,67,39,0.72)] px-4 py-2 font-bold text-[#f3dfb4] hover:border-[#e4bc6e] hover:bg-[rgba(124,91,51,0.85)] focus-visible:outline-3 focus-visible:outline-[#f8df9d] focus-visible:outline-offset-2" type="button" onClick={() => setSelectedCombatant(null)}>Voltar</PixelCornerFrame>
+                    <PixelCornerFrame as="button" className="min-h-11 cursor-pointer border border-[rgba(211,173,103,0.62)] bg-[rgba(93,67,39,0.72)] px-4 py-2 font-bold text-[#f3dfb4] hover:border-[#e4bc6e] hover:bg-[rgba(124,91,51,0.85)] focus-visible:outline-3 focus-visible:outline-[#f8df9d] focus-visible:outline-offset-2" type="button" onClick={() => setSelectingAmount(false)}>Voltar</PixelCornerFrame>
                     <PixelCornerFrame as="button" className="min-h-11 cursor-pointer border border-[#f3d38a] bg-linear-to-br from-[#d5a951] to-[#a8742c] px-4 py-2 font-bold text-[#26180b] hover:from-[#e6bb61] hover:to-[#bd8637] focus-visible:outline-3 focus-visible:outline-[#f8df9d] focus-visible:outline-offset-2" type="submit">Confirmar {pendingAction === 'attack' ? 'dano' : 'cura'}</PixelCornerFrame>
                   </div>
                 </form>
               )
             ) : (
               <>
-                <h2 id="combat-action-title" className="mt-0 font-[family-name:var(--font-display)] text-2xl">Escolher alvo para {actionLabel}</h2>
+                <h2 id="combat-action-title" className="mt-0 font-[family-name:var(--font-display)] text-2xl">Escolher alvos para {actionLabel}</h2>
                 <div className={`combat-target-grid ${orderedCombatants.some((combatant) => combatant.characterId) ? 'combat-target-grid--characters' : ''}`} ref={targetGridReference}>
                   {pageCombatants.map((combatant) => (
                     <PixelCornerFrame
                       as="button"
-                      className={`combat-target-card border bg-[rgba(30,21,14,0.78)] text-[#f3dfb4] hover:bg-[rgba(52,37,24,0.92)] focus-visible:outline-3 focus-visible:outline-[#f8df9d] ${combatant.type === 'player' ? 'border-[#82bde8]' : 'border-[#d57d68]'}`}
+                      className={`combat-target-card relative border bg-[rgba(30,21,14,0.78)] text-[#f3dfb4] hover:bg-[rgba(52,37,24,0.92)] focus-visible:outline-3 focus-visible:outline-[#f8df9d] border-[#8a6a38]`}
                       key={combatant.id}
                       type="button"
-                      onClick={() => setSelectedCombatant(combatant)}
+                      aria-pressed={selectedIds.includes(combatant.id)}
+                      onClick={() => setSelectedIds((ids) => ids.includes(combatant.id) ? ids.filter((id) => id !== combatant.id) : [...ids, combatant.id])}
                     >
                       <CharacterSprite characterId={combatant.characterId} label={`Personagem de ${combatant.name}`} className="mx-auto" />
+              <CombatantTypeTag type={combatant.type} />
                       <span className="combat-target-card__name">{combatant.name}</span>
                       <span className="combat-target-card__stat combat-target-card__stat--health"><CombatIcon name="heart" />PV: {combatant.currentHitPoints} / {combatant.maximumHitPoints}{combatant.additionalHitPoints && combatant.additionalHitPoints > 0 ? ` - ${combatant.additionalHitPoints}` : ''}</span>
-                      <span className="combat-target-card__stat combat-target-card__stat--armor"><CombatIcon name="shield" />CA: {combatant.armorClass}</span>
+                      <span className="combat-target-card__stat combat-target-card__stat--armor"><CombatIcon name="shield" />CA: {combatant.armorClass}{combatant.additionalArmorClass ? ` + ${combatant.additionalArmorClass}` : ''}</span>
+                      <span aria-hidden="true">{selectedIds.includes(combatant.id) ? '✓ Selecionado' : 'Selecionar'}</span>
                     </PixelCornerFrame>
                   ))}
                 </div>
@@ -423,7 +499,11 @@ function CombatScreen({ combatants, onCombatantsChange, initialCombatantId, onCu
                       Próxima
                     </PixelCornerFrame>
                   </div>
-                  <PixelCornerFrame as="button" className="min-h-11 cursor-pointer border border-[rgba(211,173,103,0.62)] bg-[rgba(93,67,39,0.72)] px-4 py-2 font-bold text-[#f3dfb4] hover:border-[#e4bc6e] hover:bg-[rgba(124,91,51,0.85)] focus-visible:outline-3 focus-visible:outline-[#f8df9d] focus-visible:outline-offset-2" type="button" onClick={closeDialog}>Cancelar</PixelCornerFrame>
+                  <div className="condition-dialog-actions">
+                    <span className="text-sm" role="status">{selectedIds.length} {selectedIds.length === 1 ? 'combatente selecionado' : 'combatentes selecionados'}</span>
+                    <PixelCornerFrame as="button" className="condition-action" type="button" onClick={closeDialog}>Cancelar</PixelCornerFrame>
+                    <PixelCornerFrame as="button" className="condition-action condition-action--primary" type="button" disabled={selectedIds.length === 0} onClick={() => setSelectingAmount(true)}>Continuar</PixelCornerFrame>
+                  </div>
                 </div>
               </>
             )}

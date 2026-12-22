@@ -14,7 +14,7 @@ const combatants: Combatant[] = [
   { ...base, id: 'first', name: 'Primeiro', naturalInitiative: 20, initiative: -10 },
 ]
 
-test.each([1, 20])('fills only empty initiative for natural %s and keeps checkboxes exclusive', (natural) => {
+test.each([1, 20])('sets initiative when selecting natural %s and keeps checkboxes exclusive', (natural) => {
   enterQuickCombat()
   fireEvent.click(screen.getByRole('button', { name: 'Criar Combatente' }))
   const checkbox = screen.getByRole('checkbox', { name: `${natural} Natural` })
@@ -24,12 +24,14 @@ test.each([1, 20])('fills only empty initiative for natural %s and keeps checkbo
   expect(screen.getByLabelText('Iniciativa')).toHaveValue(natural)
   fireEvent.change(screen.getByLabelText('Iniciativa'), { target: { value: '0' } })
   fireEvent.click(checkbox)
-  expect(screen.getByLabelText('Iniciativa')).toHaveValue(0)
+  expect(screen.getByLabelText('Iniciativa')).toHaveValue(natural)
   const other = screen.getByRole('checkbox', { name: `${natural === 1 ? 20 : 1} Natural` })
   fireEvent.click(other)
   expect(other).toBeChecked()
   expect(checkbox).not.toBeChecked()
-  expect(screen.getByLabelText('Iniciativa')).toHaveValue(0)
+  expect(screen.getByLabelText('Iniciativa')).toHaveValue(natural === 1 ? 20 : 1)
+  fireEvent.change(screen.getByLabelText('Iniciativa'), { target: { value: '15' } })
+  expect(screen.getByLabelText('Iniciativa')).toHaveValue(15)
 })
 
 test('restores and saves natural initiative when editing', () => {
@@ -40,7 +42,7 @@ test('restores and saves natural initiative when editing', () => {
   fireEvent.click(screen.getByRole('checkbox', { name: '1 Natural' }))
   fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }))
   const saved = JSON.parse(localStorage.getItem('rpg-combat-manager.combatants')!)
-  expect(saved.find((entry: Combatant) => entry.id === 'first')).toMatchObject({ naturalInitiative: 1, initiative: -10 })
+  expect(saved.find((entry: Combatant) => entry.id === 'first')).toMatchObject({ naturalInitiative: 1, initiative: 1 })
 })
 
 test('orders the preparation list with natural priorities ahead of initiative values', () => {

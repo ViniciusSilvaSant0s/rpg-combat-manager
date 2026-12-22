@@ -7,6 +7,7 @@ function openActionForAria(action: 'attack' | 'heal', amount: number) {
   fireEvent.click(screen.getByRole('button', { name: action === 'attack' ? 'Atacar' : 'Curar' }))
   fireEvent.click(screen.getByRole('button', { name: 'Próxima' }))
   fireEvent.click(screen.getByText('Aria', { selector: '.combat-target-card__name' }).closest('button')!)
+  fireEvent.click(screen.getByRole('button', { name: 'Continuar' }))
   fireEvent.change(screen.getByLabelText(action === 'attack' ? 'Dano' : 'Cura'), { target: { value: String(amount) } })
   fireEvent.click(screen.getByRole('button', { name: action === 'attack' ? 'Confirmar dano' : 'Confirmar cura' }))
 }
@@ -74,6 +75,7 @@ test('applies damage to a chosen combatant and undoes the last combat action', (
   fireEvent.click(screen.getByRole('button', { name: 'Atacar' }))
   fireEvent.click(screen.getByRole('button', { name: 'Próxima' }))
   fireEvent.click(screen.getByText('Aria', { selector: '.combat-target-card__name' }).closest('button')!)
+  fireEvent.click(screen.getByRole('button', { name: 'Continuar' }))
   fireEvent.change(screen.getByLabelText('Dano'), { target: { value: '21' } })
   fireEvent.click(screen.getByRole('button', { name: 'Confirmar dano' }))
 
@@ -109,6 +111,7 @@ test('heals a chosen combatant only up to maximum hit points', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Curar' }))
   fireEvent.click(screen.getByRole('button', { name: 'Próxima' }))
   fireEvent.click(screen.getByText('Aria', { selector: '.combat-target-card__name' }).closest('button')!)
+  fireEvent.click(screen.getByRole('button', { name: 'Continuar' }))
   fireEvent.change(screen.getByLabelText('Cura'), { target: { value: '6' } })
   fireEvent.click(screen.getByRole('button', { name: 'Confirmar cura' }))
 
@@ -121,7 +124,7 @@ test('asks to convert healing above maximum into additional hit points and undo 
   openActionForAria('heal', 20)
 
   expect(screen.getByRole('dialog', { name: 'Excedente de cura' }))
-    .toHaveTextContent('A cura excede a vida máxima em 14 pontos.')
+    .toHaveTextContent('A cura excede a vida máxima de pelo menos um alvo.')
   expect(screen.getByLabelText('Próximos combatentes')).toHaveTextContent('PV: 18 / 24 - 4')
   fireEvent.click(screen.getByRole('button', { name: 'Sim, adicionar à vida adicional' }))
 
@@ -178,4 +181,22 @@ test('closes the target dialog with Escape without changing combat state', () =>
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(attackButton).toHaveFocus()
   expect(screen.getByRole('article', { name: 'Combatente atual: Bruxa' })).toHaveTextContent('PV: 31 / 38')
+})
+
+
+test('applies healing to multiple targets across pages and undoes both', () => {
+  beginCombat([witch, aria])
+  fireEvent.click(screen.getByRole('button', { name: 'Curar' }))
+  fireEvent.click(screen.getByText('Bruxa', { selector: '.combat-target-card__name' }).closest('button')!)
+  fireEvent.click(screen.getByRole('button', { name: 'Próxima' }))
+  fireEvent.click(screen.getByText('Aria', { selector: '.combat-target-card__name' }).closest('button')!)
+  fireEvent.click(screen.getByRole('button', { name: 'Continuar' }))
+  fireEvent.change(screen.getByLabelText('Cura'), { target: { value: '10' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmar cura' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sim, adicionar à vida adicional' }))
+  expect(screen.getByRole('article', { name: 'Combatente atual: Bruxa' })).toHaveTextContent('PV: 38 / 38 - 3')
+  expect(screen.getByLabelText('Próximos combatentes')).toHaveTextContent('PV: 24 / 24 - 4')
+  fireEvent.click(screen.getByRole('button', { name: 'Desfazer última ação' }))
+  expect(screen.getByRole('article', { name: 'Combatente atual: Bruxa' })).toHaveTextContent('PV: 31 / 38')
+  expect(screen.getByLabelText('Próximos combatentes')).toHaveTextContent('PV: 18 / 24')
 })
