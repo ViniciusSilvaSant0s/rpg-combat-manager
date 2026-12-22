@@ -66,6 +66,45 @@ test('reuses loaded combatants when leaving and returning to the screen', async 
   fireEvent.click(screen.getByRole('button', { name: /voltar aos combatentes/i }))
   expect(screen.getByText('Aria')).toBeInTheDocument()
   expect(fetchMock).toHaveBeenCalledTimes(1)
-  fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }))
-  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+  expect(screen.queryByRole('button', { name: 'Atualizar' })).not.toBeInTheDocument()
+})
+
+
+test('filters by type and name, paginates, and returns to the first page when filters change', async () => {
+  const items = Array.from({ length: 32 }, (_, index) => ({ id: String(index), name: index === 31 ? 'Ária' : `Combatente ${index + 1}`, type: index % 2 ? 'npc' : 'player', characterId: null, maximumHitPoints: 10, armorClass: 12 }))
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => items })))
+  render(<CombatantsProvider><SavedCombatantsScreen onBack={() => {}} /></CombatantsProvider>)
+  await screen.findByText('Combatente 1')
+  expect(screen.getAllByRole('article')).toHaveLength(30)
+  fireEvent.click(screen.getByRole('button', { name: 'Próxima' }))
+  expect(screen.getByText('Ária')).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Nome do combatente'), { target: { value: 'aria' } })
+  expect(screen.getByText('Ária')).toBeInTheDocument()
+  expect(screen.queryByRole('navigation', { name: 'Paginação de combatentes' })).not.toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: 'player' } })
+  expect(screen.getByText(/Nenhum combatente encontrado/)).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: 'npc' } })
+  expect(screen.getByText('Ária')).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Visualização'), { target: { value: 'list' } })
+  expect(screen.getByText('Ária')).toBeInTheDocument()
+})
+
+
+test('previews and imports a shared combatant', async () => {
+  const original = { name: 'Aria', type: 'player', characterId: null, maximumHitPoints: 12, armorClass: 15 }
+  const fetchMock = vi.fn(async (url) => {
+    if (String(url).endsWith('/shared/preview')) return { ok: true, status: 200, json: async () => original }
+    if (String(url).endsWith('/shared/import')) return { ok: true, status: 201, json: async () => ({ ...original, id: 'copy' }) }
+    return { ok: true, status: 200, json: async () => [] }
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  render(<CombatantsProvider><SavedCombatantsScreen onBack={() => {}} /></CombatantsProvider>)
+  await screen.findByText(/ainda não tem combatentes/i)
+  fireEvent.click(screen.getByRole('button', { name: 'Importar combatente' }))
+  fireEvent.change(screen.getByLabelText('Código do combatente'), { target: { value: 'codigo' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Buscar combatente' }))
+  expect(await screen.findByText('Aria')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmar importação' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(screen.getByText('Aria')).toBeInTheDocument()
 })

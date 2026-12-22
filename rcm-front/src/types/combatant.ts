@@ -11,6 +11,7 @@ export type Combatant = {
   currentHitPoints: number
   maximumHitPoints: number
   additionalHitPoints: number | null
+  additionalArmorClass?: number
   armorClass: number
   naturalInitiative?: 1 | 20 | null
   initiative: number | null

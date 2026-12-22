@@ -1,3 +1,7 @@
+import { feedback as defaultFeedback } from './repositories/feedback.js';
+import { pagination as defaultPagination } from './repositories/pagination.js';
+import type { FeedbackRepository } from './models/feedback.js';
+import type { Pagination } from './models/pagination.js';
 import express from 'express';
 import cors from 'cors';
 import type { Identity, Profiles } from './models/profile.js';
@@ -10,7 +14,7 @@ import type { Combatants } from './models/combatant.js';
 import { combats as defaultCombats } from './repositories/combats.js';
 import type { Combats } from './models/combat.js';
 
-export function createApp(deps: { verify: (token: string) => Promise<Identity>; profiles: Profiles; combatants?: Combatants; combats?: Combats; corsOrigin?: string }) {
+export function createApp(deps: { verify: (token: string) => Promise<Identity>; profiles: Profiles; feedback?: FeedbackRepository; pagination?: Pagination; combatants?: Combatants; combats?: Combats; corsOrigin?: string }) {
   const app = express();
   if (deps.corsOrigin) {
     app.use(cors({ origin: deps.corsOrigin, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], allowedHeaders: ['Content-Type', 'Authorization'] }));
@@ -19,6 +23,8 @@ export function createApp(deps: { verify: (token: string) => Promise<Identity>; 
   app.get('/health', (_request, response) => { response.json({ status: 'ok' }); });
   app.use(createRoutes(authenticate(deps.verify), {
     profile: deps.profiles,
+    feedback: deps.feedback ?? defaultFeedback,
+    pagination: deps.pagination ?? defaultPagination,
     combatants: deps.combatants ?? defaultCombatants,
     combats: deps.combats ?? defaultCombats,
   }));

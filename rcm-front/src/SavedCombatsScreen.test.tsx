@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import SavedCombatsScreen from './screens/SavedCombatsScreen'
@@ -14,6 +15,7 @@ it('shows all upcoming combatants in the same horizontal list as quick combat', 
   render(<CombatScreen combatants={combatants} onCombatantsChange={() => {}} onExit={() => {}} />)
   const upcoming = screen.getByLabelText('Próximos combatentes')
   expect(within(upcoming).getAllByRole('article')).toHaveLength(5)
+  expect(within(upcoming).getAllByLabelText('NPC')).toHaveLength(5)
   expect(upcoming).toHaveClass('overflow-x-auto')
   expect(screen.queryByRole('button', { name: 'Próximos →' })).not.toBeInTheDocument()
 })
@@ -138,6 +140,7 @@ it('restores the current turn after leaving and reopening a started combat', asy
   expect(screen.getByRole('article', { name: 'Combatente atual: Aria' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Atacar' }))
   fireEvent.click(screen.getByText('Aria', { selector: '.combat-target-card__name' }).closest('button')!)
+  fireEvent.click(screen.getByRole('button', { name: 'Continuar' }))
   fireEvent.change(screen.getByLabelText('Dano'), { target: { value: '2' } })
   fireEvent.click(screen.getByRole('button', { name: 'Confirmar dano' }))
   await waitFor(() => expect(combat.participants[0].currentHitPoints).toBe(3))
@@ -174,4 +177,69 @@ it('serializes rapid edits with the version returned by the previous save', asyn
   finishFirst?.({ ...combat, title: 'Primeiro', version: 2 })
   await waitFor(() => expect(combatsService.update).toHaveBeenCalledTimes(2))
   expect(vi.mocked(combatsService.update).mock.calls[1][0]).toMatchObject({ title: 'Segundo', version: 2 })
+})
+
+
+it('heals multiple selected targets with individual excess and undoes the whole action', () => {
+  const initial = [
+    { id: 'a', name: 'Bruxa', type: 'npc' as const, currentHitPoints: 31, maximumHitPoints: 38, additionalHitPoints: null, armorClass: 10, initiative: 20, conditions: [] },
+    { id: 'b', name: 'Aria', type: 'player' as const, currentHitPoints: 18, maximumHitPoints: 24, additionalHitPoints: null, armorClass: 10, initiative: 10, conditions: [] },
+  ]
+  function Combat() {
+    const [combatants, setCombatants] = useState<typeof initial>(initial)
+    return <CombatScreen combatants={combatants} onCombatantsChange={setCombatants as (value: import('./types/combatant').Combatant[]) => void} />
+  }
+  render(<Combat />)
+  fireEvent.click(screen.getByRole('button', { name: 'Curar' }))
+  fireEvent.click(screen.getByText('Bruxa', { selector: '.combat-target-card__name' }).closest('button')!)
+  fireEvent.click(screen.getByRole('button', { name: 'Próxima' }))
+  fireEvent.click(screen.getByText('Aria', { selector: '.combat-target-card__name' }).closest('button')!)
+  fireEvent.click(screen.getByRole('button', { name: 'Continuar' }))
+  fireEvent.change(screen.getByLabelText('Cura'), { target: { value: '10' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmar cura' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sim, adicionar à vida adicional' }))
+  expect(screen.getByRole('article', { name: 'Combatente atual: Bruxa' })).toHaveTextContent('PV: 38 / 38 - 3')
+  expect(screen.getByLabelText('Próximos combatentes')).toHaveTextContent('PV: 24 / 24 - 4')
+  fireEvent.click(screen.getByRole('button', { name: 'Desfazer última ação' }))
+  expect(screen.getByRole('article', { name: 'Combatente atual: Bruxa' })).toHaveTextContent('PV: 31 / 38')
+  expect(screen.getByLabelText('Próximos combatentes')).toHaveTextContent('PV: 18 / 24')
+})
+
+
+it('edits combat attributes and undoes the change', () => {
+  const initial: import('./types/combatant').Combatant[] = [{ id: 'a', name: 'Aria', type: 'player', currentHitPoints: 8, maximumHitPoints: 12, additionalHitPoints: null, armorClass: 15, initiative: 10, conditions: [] }]
+  function Combat() {
+    const [combatants, setCombatants] = useState(initial)
+    return <CombatScreen combatants={combatants} onCombatantsChange={setCombatants} />
+  }
+  render(<Combat />)
+  fireEvent.click(screen.getByRole('button', { name: 'Editar CA de Aria' }))
+  expect(screen.getByLabelText('PV máximo: 12')).toHaveTextContent('Máximo (fixo)')
+  expect(screen.getByLabelText('CA base')).toHaveValue(15)
+  fireEvent.change(screen.getByLabelText('PV atual'), { target: { value: '5' } })
+  fireEvent.change(screen.getByLabelText('PV adicional'), { target: { value: '4' } })
+  fireEvent.change(screen.getByLabelText('CA adicional'), { target: { value: '2' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+  expect(screen.getByRole('button', { name: 'Editar PV de Aria' })).toHaveTextContent('PV: 5 / 12 - 4')
+  expect(screen.getByRole('button', { name: 'Editar CA de Aria' })).toHaveTextContent('Defesa: 15 + 2')
+  fireEvent.click(screen.getByRole('button', { name: 'Desfazer última ação' }))
+  expect(screen.getByRole('button', { name: 'Editar PV de Aria' })).toHaveTextContent('PV: 8 / 12')
+  expect(screen.getByRole('button', { name: 'Editar CA de Aria' })).toHaveTextContent('Defesa: 15')
+  fireEvent.click(screen.getByRole('button', { name: 'Editar PV de Aria' }))
+  expect(screen.getByLabelText('CA adicional')).toHaveValue(0)
+})
+
+
+it('filters combats by name and paginates results in groups of 30', async () => {
+  vi.mocked(combatsService.list).mockResolvedValue(Array.from({ length: 32 }, (_, index) => ({ id: String(index), title: index === 31 ? 'Floresta Élfica' : `Combate ${index + 1}`, description: null, started: false, version: 1, currentParticipantId: null, participants: [] })))
+  render(<SavedCombatsScreen onBack={() => {}} />)
+  await screen.findByText('Combate 1')
+  expect(screen.getAllByRole('article')).toHaveLength(30)
+  fireEvent.click(screen.getByRole('button', { name: 'Próxima' }))
+  expect(screen.getByText('Floresta Élfica')).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Nome do combate'), { target: { value: 'elfica' } })
+  expect(screen.getByText('Floresta Élfica')).toBeInTheDocument()
+  expect(screen.queryByRole('navigation', { name: 'Paginação de combates' })).not.toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Nome do combate'), { target: { value: 'inexistente' } })
+  expect(screen.getByText(/Nenhum combate encontrado/)).toBeInTheDocument()
 })

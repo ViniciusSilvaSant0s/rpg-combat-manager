@@ -1,3 +1,4 @@
+import CombatantTypeTag from '../components/CombatantTypeTag'
 import { orderCombatants } from '../combatantOrder'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { loadCombatants, saveCombatants } from '../combatantStorage'
@@ -129,9 +130,10 @@ function QuickCombatScreen({ isCombatStarted, onStartCombat }: { isCombatStarted
         <div className="mt-6 grid gap-3" aria-label="Combatentes">
           {orderedCombatants.map((combatant) => (
             <article
-              className={`combatant-card--${combatant.type} flex items-center justify-between gap-3 border bg-[rgba(30,21,14,0.78)] p-[18px] shadow-[0_10px_22px_rgba(0,0,0,0.2)] ${combatant.type === 'player' ? 'border-[#82bde8] shadow-[0_0_0_1px_rgba(130,189,232,0.18),0_10px_22px_rgba(0,0,0,0.2)]' : 'border-[#d57d68] shadow-[0_0_0_1px_rgba(213,125,104,0.18),0_10px_22px_rgba(0,0,0,0.2)]'}`}
+              className={`combatant-card--${combatant.type} relative flex items-center justify-between gap-3 border border-[#8a6a38] bg-[rgba(30,21,14,0.78)] p-[18px] pt-8 shadow-[0_10px_22px_rgba(0,0,0,0.2)]`}
               key={combatant.id}
             >
+              <CombatantTypeTag type={combatant.type} />
               <div className="min-w-0 flex-1 break-words">
                 <h2 className="m-0 font-[family-name:var(--font-display)] text-2xl">{combatant.name}</h2>
                 <p className="mt-1.5 mb-0 text-sm text-[#d6c4a2]">{combatant.type === 'player' ? 'Jogador' : 'NPC'}</p>

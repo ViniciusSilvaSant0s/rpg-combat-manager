@@ -5,6 +5,7 @@ export interface ParticipantInput {
   combatantId: string;
   currentHitPoints: number;
   additionalHitPoints: number | null;
+  additionalArmorClass?: number;
   initiative: number | null;
   naturalInitiative: 1 | 20 | null;
   conditions: string[];
