@@ -5,7 +5,7 @@ import { countCombats, list, requireProfile, create, update, remove } from '../c
 import type { Combatants } from '../models/combatant.js';
 import { parseUuid } from '../models/uuid.js';
 
-export function combatantsRouter(authenticate: RequestHandler, combatants: Combatants) {
+export function combatantsRouter(authenticate: RequestHandler[], combatants: Combatants) {
   const router = Router();
   router.use(authenticate);
   router.get('/', (req, res) => list(combatants, req, res));

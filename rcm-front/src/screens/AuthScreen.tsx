@@ -66,9 +66,10 @@ export default function AuthScreen({ onBack, onContinue, autoContinue = false }:
     if (pendingRef.current) return
     pendingRef.current = true; setPending(action)
     setError(''); setMessage('')
-    try { await fn() } catch (cause) {
-      const code = typeof cause === 'object' && cause !== null && 'code' in cause ? cause.code : ''
-      setError(code === 'auth/account-exists-with-different-credential' || code === 'auth/email-already-in-use' ? 'Este e-mail já está associado a uma conta. Entre usando o método original.' : 'Não foi possível concluir. Confira os dados ou tente novamente.')
+    try { await fn() } catch {
+      setError(action === 'credentials'
+        ? 'Não foi possível concluir. Confira os dados ou tente novamente. Se precisar, use a opção de recuperar a senha na tela de login.'
+        : 'Não foi possível concluir. Confira os dados ou tente novamente.')
     } finally { pendingRef.current = false; setPending('') }
   }
   async function submitCredentials(event: FormEvent) {

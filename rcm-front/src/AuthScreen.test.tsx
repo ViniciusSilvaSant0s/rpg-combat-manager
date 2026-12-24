@@ -11,13 +11,15 @@ vi.mock('firebase/auth', () => ({
 }))
 beforeEach(() => { mock.listener = null; mock.auth.currentUser = null; mock.signin.mockReset(); mock.register.mockReset(); mock.verify.mockReset(); mock.reset.mockReset() })
 
-test('reports a conflicting account instead of merging it', async () => {
-  mock.signin.mockRejectedValue({ code: 'auth/account-exists-with-different-credential' })
+test.each(['auth/email-already-in-use', 'auth/network-request-failed'])('uses the same registration error message for %s', async code => {
+  mock.register.mockRejectedValue({ code })
   render(<AuthScreen onBack={() => {}} onContinue={() => {}} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Quero me cadastrar' }))
   fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'hero@example.com' } })
-  fireEvent.change(screen.getByLabelText('Senha'), { target: { value: '123456' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('já está associado a uma conta')
+  fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'Senha1!' } })
+  fireEvent.change(screen.getByLabelText('Confirmar senha'), { target: { value: 'Senha1!' } })
+  fireEvent.submit(screen.getByRole('button', { name: 'Criar conta' }).closest('form')!)
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^Não foi possível concluir\. Confira os dados ou tente novamente\. Se precisar, use a opção de recuperar a senha na tela de login\.$/)
 })
 
 test('does not display a delayed profile after logout', async () => {

@@ -2,7 +2,7 @@ import { Router, type RequestHandler } from 'express';
 import { list, get, create, update, remove } from '../controllers/combats.js';
 import type { Combats } from '../models/combat.js';
 
-export function combatsRouter(authenticate: RequestHandler, combats: Combats) {
+export function combatsRouter(authenticate: RequestHandler[], combats: Combats) {
   const router = Router();
   router.use(authenticate);
   router.get('/', (req, res) => list(combats, req, res));

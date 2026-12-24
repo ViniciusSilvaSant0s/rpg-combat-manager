@@ -10,7 +10,7 @@ import { combatantsRouter } from './combatants.js';
 import { combatsRouter } from './combats.js';
 import { profileRouter } from './profile.js';
 
-export function createRoutes(authenticate: RequestHandler, repositories: {
+export function createRoutes(authenticate: RequestHandler[], authenticateAdminSession: RequestHandler, repositories: {
   feedback: FeedbackRepository;
   pagination: Pagination;
   profile: Profiles;
@@ -19,7 +19,7 @@ export function createRoutes(authenticate: RequestHandler, repositories: {
 }) {
   const router = Router();
   router.use('/pages', paginationRouter(authenticate, repositories.pagination));
-  router.use('/feedback', feedbackRouter(authenticate, repositories.feedback));
+  router.use('/feedback', feedbackRouter(authenticate, authenticateAdminSession, repositories.feedback));
   router.use('/profile', profileRouter(authenticate, repositories.profile));
   router.use('/combatants', combatantsRouter(authenticate, repositories.combatants));
   router.use('/combats', combatsRouter(authenticate, repositories.combats));

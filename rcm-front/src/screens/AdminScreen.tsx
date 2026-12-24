@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { signOut } from 'firebase/auth'
 import { firebaseAuth } from '../auth/firebase'
 import { api } from '../services/api'
 import bugIcon from '../assets/icons/IconGodotNode/white/icon_bug.png'
@@ -42,7 +43,11 @@ export default function AdminScreen() {
         const user = firebaseAuth().currentUser
         if (!user) throw new Error('Entre na sua conta para acessar esta página.')
         const response = await api.get(`/feedback?type=${type}&page=${page}&size=${size}`, await user.getIdToken())
-        if (response.status === 401 || response.status === 403) {
+        if (response.status === 401) {
+          if (active && firebaseAuth().currentUser === user) await signOut(firebaseAuth())
+          return
+        }
+        if (response.status === 403) {
           if (active) denyAccess()
           return
         }
@@ -65,7 +70,11 @@ export default function AdminScreen() {
       const user = firebaseAuth().currentUser
       if (!user) throw new Error('Entre na sua conta.')
       const response = await api.get(`/feedback/${id}`, await user.getIdToken())
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
+        if (firebaseAuth().currentUser === user) await signOut(firebaseAuth())
+        return
+      }
+      if (response.status === 403) {
         denyAccess()
         return
       }
