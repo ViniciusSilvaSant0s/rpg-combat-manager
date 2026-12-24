@@ -60,9 +60,23 @@ configurações e dados do Caddy. Um volume persistente não substitui backup.
    os nomes completos e a mesma tag das imagens. O script de atualização exige
    exatamente uma linha ativa de cada variável e uma linha `DOMAIN`.
 
-Mantenha o `.env` com acesso restrito e não compartilhe seu conteúdo. A API
-valida o ID token usando Firebase Admin e o identificador do projeto; a
-configuração Web não é uma chave de conta de serviço.
+Antes de atualizar a VPS, configure `FIREBASE_ADMIN_CREDENTIALS_FILE` no
+`.env` com o caminho absoluto do arquivo de credenciais da conta de serviço
+do mesmo projeto Firebase. Para a checagem de revogação, conceda à conta a
+permissão `firebaseauth.users.get` por meio de um papel IAM personalizado.
+Mantenha o JSON fora do Git e dos contextos de build do Docker. Restrinja
+o arquivo para leitura pelo usuário do container da API (`node`, UID 1000
+na imagem padrão). O Compose monta o arquivo somente para leitura. Confira
+que o arquivo existe e pode ser lido antes de iniciar o serviço.
+
+O painel administrativo consulta o Firebase para detectar sessões revogadas.
+A API aplica 300 requisições por minuto por IP e 90 escritas por minuto por
+conta autenticada. Ao exceder um limite, responde com `429` e `Retry-After`.
+Os contadores ficam em memória e pressupõem uma única instância da API. Em
+produção, o Express confia em um salto até o Caddy. Mantenha a porta da API
+interna e revise essa configuração se adicionar outro proxy ou CDN.
+
+Mantenha o `.env` com acesso restrito. A configuração Web do Firebase é pública.
 
 ## Publicar novas imagens no computador
 
