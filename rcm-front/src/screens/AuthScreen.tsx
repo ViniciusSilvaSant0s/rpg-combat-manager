@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { createUserWithEmailAndPassword, GoogleAuthProvider, onAuthStateChanged, reload, sendEmailVerification, signInWithEmailAndPassword, signInWithPopup, signOut } from 'firebase/auth'
+import { createUserWithEmailAndPassword, GoogleAuthProvider, onAuthStateChanged, reload, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut } from 'firebase/auth'
 import type { User } from 'firebase/auth'
 import { firebaseAuth } from '../auth/firebase'
 import { profileService, type Profile } from '../services/profile'
@@ -17,7 +17,7 @@ type Props = { onBack: () => void; onContinue: () => void; autoContinue?: boolea
 
 export default function AuthScreen({ onBack, onContinue, autoContinue = false }: Props) {
   const [user, setUser] = useState<User | null>(null)
-  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -89,6 +89,29 @@ export default function AuthScreen({ onBack, onContinue, autoContinue = false }:
       } else await signInWithEmailAndPassword(auth, email, password)
     })
   }
+  function switchRecovery(nextMode: 'login' | 'reset') {
+    setError('')
+    setMessage('')
+    setPassword('')
+    setShowPassword(false)
+    setMode(nextMode)
+  }
+
+  async function submitRecovery(event: FormEvent) {
+    event.preventDefault()
+    await act('reset', async () => {
+      try {
+        await sendPasswordResetEmail(firebaseAuth(), email.trim())
+      } catch (cause) {
+        // Match Firebase projects that have email enumeration protection enabled.
+        if (!(typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'auth/user-not-found')) {
+          throw cause
+        }
+      }
+      setMessage('Se houver uma conta com esse e-mail, você receberá um link para redefinir sua senha. Confira também a caixa de spam.')
+    })
+  }
+
   async function saveProfile(event: FormEvent) {
     event.preventDefault()
     await act('save', async () => {
@@ -111,8 +134,9 @@ export default function AuthScreen({ onBack, onContinue, autoContinue = false }:
   const primary = 'min-h-[50px] w-full cursor-pointer disabled:cursor-wait disabled:opacity-65 rounded-sm border border-[#f3d38a] bg-linear-to-br from-[#d5a951] to-[#a8742c] px-5 py-3 text-sm font-bold tracking-wide text-[#26180b] shadow-[inset_0_1px_rgba(255,247,211,0.4)] transition hover:from-[#e6bb61] hover:to-[#bd8637] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#f8df9d]'
   const secondary = 'min-h-[48px] w-full cursor-pointer disabled:cursor-wait disabled:opacity-65 rounded-sm border border-[#745a39] bg-[#382a1d]/60 px-5 py-3 text-sm font-semibold text-[#f1dfbd] transition hover:border-[#c79a4e] hover:bg-[#49331e] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#f8df9d]'
   const link = 'cursor-pointer disabled:cursor-wait disabled:opacity-65 text-sm font-semibold text-[#e5be76] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#f8df9d]'
-  const title = stage === 'profile' ? 'Seu perfil' : stage === 'create' ? 'Complete seu perfil' : stage === 'verify' ? 'Confirme seu e-mail' : stage === 'loading' ? 'Carregando seu perfil' : mode === 'login' ? 'Bem-vindo de volta' : 'Crie sua conta'
-  const description = stage === 'profile' ? 'Confira seus dados antes de continuar sua aventura.' : stage === 'create' ? 'Conte um pouco sobre você para completar seu cadastro.' : stage === 'verify' ? 'Enviamos um link de confirmação para seu e-mail. Confirme seu endereço para continuar.' : stage === 'loading' ? 'Estamos buscando seus dados. Se necessário, tente novamente.' : mode === 'login' ? 'Entre na sua conta para continuar sua aventura.' : 'Comece sua jornada criando uma conta.'
+  const recovering = stage === 'login' && mode === 'reset'
+  const title = recovering ? 'Recuperar senha' : stage === 'profile' ? 'Seu perfil' : stage === 'create' ? 'Complete seu perfil' : stage === 'verify' ? 'Confirme seu e-mail' : stage === 'loading' ? 'Carregando seu perfil' : mode === 'login' ? 'Bem-vindo de volta' : 'Crie sua conta'
+  const description = recovering ? 'Informe seu e-mail para receber um link de redefinição.' : stage === 'profile' ? 'Confira seus dados antes de continuar sua aventura.' : stage === 'create' ? 'Conte um pouco sobre você para completar seu cadastro.' : stage === 'verify' ? 'Enviamos um link de confirmação para seu e-mail. Confirme seu endereço para continuar.' : stage === 'loading' ? 'Estamos buscando seus dados. Se necessário, tente novamente.' : mode === 'login' ? 'Entre na sua conta para continuar sua aventura.' : 'Comece sua jornada criando uma conta.'
 
   return <main className="flex min-h-[100svh] items-center justify-center bg-[radial-gradient(circle_at_50%_0%,rgba(166,119,48,0.2),transparent_42%),linear-gradient(135deg,#160f0a,#080707)] px-4 py-8 text-[#f5e4ba] sm:px-6">
     <section className="relative w-full max-w-[480px] border border-[#c79a4e]/75 bg-[#1e150e]/95 px-6 py-9 shadow-[0_0_0_5px_rgba(76,48,22,0.38),0_26px_70px_rgba(0,0,0,0.52)] sm:px-11 sm:py-11" aria-labelledby="auth-title">
@@ -124,9 +148,20 @@ export default function AuthScreen({ onBack, onContinue, autoContinue = false }:
         {pending && <p role="status" className="sr-only">Aguarde, operação em andamento.</p>}
         {error && <p role="alert" className="border border-[#a45a55] bg-[#4c2422]/60 px-4 py-3 text-sm text-[#ffd4cd]">{error}</p>}
         {message && <p role="status" className="border border-[#66835a] bg-[#263c27]/60 px-4 py-3 text-sm text-[#d6efce]">{message}</p>}
-        {stage === 'login' && <><form onSubmit={submitCredentials} className="grid gap-5">
+        {recovering && <>
+          {!message && <form onSubmit={submitRecovery} className="grid gap-5">
+            <label className="text-sm font-semibold text-[#ebdbbd]">E-mail<input className={field} type="email" autoComplete="email" placeholder="voce@exemplo.com" required disabled={!!pending} value={email} onChange={e => setEmail(e.target.value)} /></label>
+            <button className={primary} type="submit" disabled={!!pending}>
+              {pending === 'reset' && <Spinner />}
+              {pending === 'reset' ? 'Enviando…' : 'Enviar link de redefinição'}
+            </button>
+          </form>}
+          <button type="button" className={link + ' justify-self-center'} disabled={!!pending} onClick={() => switchRecovery('login')}>← Voltar ao login</button>
+        </>}
+        {stage === 'login' && !recovering && <><form onSubmit={submitCredentials} className="grid gap-5">
           <label className="text-sm font-semibold text-[#ebdbbd]">E-mail<input className={field} type="email" autoComplete="email" placeholder="voce@exemplo.com" required value={email} onChange={e => setEmail(e.target.value)} /></label>
           <div><label className="text-sm font-semibold text-[#ebdbbd]" htmlFor="auth-password">Senha</label><div className="relative"><input id="auth-password" className={field + ' pr-12'} type={showPassword ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} aria-describedby={mode === 'register' ? 'password-requirements' : undefined} required minLength={6} value={password} onChange={e => setPassword(e.target.value)} /><button type="button" aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)} className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-[#d6c4a2] hover:text-[#f5e4ba] focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-[#f8df9d]"><EyeIcon visible={showPassword} /></button></div>{mode === 'register' && <p id="password-requirements" className="mt-2 text-xs leading-relaxed text-[#c2ae8c]">Mínimo de 6 caracteres, com letras maiúsculas e minúsculas, número e caractere especial.</p>}</div>
+          {mode === 'login' && <button type="button" className={link + ' justify-self-end'} disabled={!!pending} onClick={() => switchRecovery('reset')}>Esqueci minha senha</button>}
           {mode === 'register' && <div><label htmlFor="confirm-password" className="text-sm font-semibold text-[#ebdbbd]">Confirmar senha</label><div className="relative"><input id="confirm-password" className={field + ' pr-12'} type={showConfirmation ? 'text' : 'password'} autoComplete="new-password" required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} /><button type="button" aria-label={showConfirmation ? 'Ocultar confirmação de senha' : 'Mostrar confirmação de senha'} aria-pressed={showConfirmation} onClick={() => setShowConfirmation(!showConfirmation)} className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-[#d6c4a2] hover:text-[#f5e4ba] focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-[#f8df9d]"><EyeIcon visible={showConfirmation} /></button></div></div>}
           <button className={primary} type="submit" disabled={!!pending}>{pending === 'credentials' && <Spinner />}{pending === 'credentials' ? (mode === 'login' ? 'Entrando…' : 'Criando conta…') : (mode === 'login' ? 'Entrar' : 'Criar conta')}</button>
         </form>
@@ -142,7 +177,7 @@ export default function AuthScreen({ onBack, onContinue, autoContinue = false }:
         </form>}
         {stage === 'profile' && <button className={primary} disabled={!!pending} onClick={onContinue}>Continuar para o aplicativo</button>}
         {user && <button className={link + ' justify-self-center'} disabled={!!pending} onClick={() => act('signout', async () => { generation.current++; setProfile(null); setNickname(''); setBirthDate(''); await signOut(firebaseAuth()) })}>{pending === 'signout' ? 'Saindo…' : 'Sair'}</button>}
-        <button className={link + ' justify-self-center'} disabled={!!pending} onClick={onBack}>← Voltar</button>
+        {!recovering && <button className={link + ' justify-self-center'} disabled={!!pending} onClick={onBack}>← Voltar</button>}
       </div>
     </section>
   </main>

@@ -2,14 +2,14 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, test, vi } from 'vitest'
 import AuthScreen from './screens/AuthScreen'
 
-const mock = vi.hoisted(() => ({ listener: null as null | ((user: unknown) => void), auth: { currentUser: null as unknown }, signin: vi.fn(), register: vi.fn(), verify: vi.fn() }))
+const mock = vi.hoisted(() => ({ listener: null as null | ((user: unknown) => void), auth: { currentUser: null as unknown }, signin: vi.fn(), register: vi.fn(), verify: vi.fn(), reset: vi.fn() }))
 vi.mock('./auth/firebase', () => ({ firebaseAuth: () => mock.auth }))
 vi.mock('firebase/auth', () => ({
   onAuthStateChanged: (_auth: unknown, listener: (user: unknown) => void) => { mock.listener = listener; return () => {} },
   signInWithEmailAndPassword: mock.signin, signOut: vi.fn(async () => { mock.auth.currentUser = null; mock.listener?.(null) }),
-  GoogleAuthProvider: class {}, createUserWithEmailAndPassword: mock.register, signInWithPopup: vi.fn(), reload: vi.fn(), sendEmailVerification: mock.verify,
+  GoogleAuthProvider: class {}, createUserWithEmailAndPassword: mock.register, signInWithPopup: vi.fn(), reload: vi.fn(), sendEmailVerification: mock.verify, sendPasswordResetEmail: mock.reset,
 }))
-beforeEach(() => { mock.listener = null; mock.auth.currentUser = null; mock.signin.mockReset(); mock.register.mockReset(); mock.verify.mockReset() })
+beforeEach(() => { mock.listener = null; mock.auth.currentUser = null; mock.signin.mockReset(); mock.register.mockReset(); mock.verify.mockReset(); mock.reset.mockReset() })
 
 test('reports a conflicting account instead of merging it', async () => {
   mock.signin.mockRejectedValue({ code: 'auth/account-exists-with-different-credential' })
@@ -126,4 +126,35 @@ test('shows progress and prevents duplicate profile saves until the request fini
     expect(await screen.findByRole('button', { name: 'Salvar alterações' })).toBeEnabled()
     expect(await screen.findByRole('status')).toHaveTextContent('Perfil salvo')
   } finally { vi.unstubAllGlobals() }
+})
+
+test.each([undefined, { code: 'auth/user-not-found' }])('shows the same recovery confirmation for known and unknown emails (%j)', async (result) => {
+  if (result) mock.reset.mockRejectedValue(result)
+  else mock.reset.mockResolvedValue(undefined)
+  render(<AuthScreen onBack={() => {}} onContinue={() => {}} />)
+
+  fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'hero@example.com' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Esqueci minha senha' }))
+  expect(screen.getByLabelText('E-mail')).toHaveValue('hero@example.com')
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar link de redefinição' }))
+
+  expect(await screen.findByText(/Se houver uma conta/)).toBeInTheDocument()
+  expect(mock.reset).toHaveBeenCalledExactlyOnceWith(mock.auth, 'hero@example.com')
+  fireEvent.click(screen.getByRole('button', { name: /Voltar ao login/ }))
+  expect(screen.getByRole('button', { name: 'Entrar' })).toBeInTheDocument()
+  expect(screen.getByLabelText('E-mail')).toHaveValue('hero@example.com')
+})
+
+test('retains the email and allows retry after a reset request fails', async () => {
+  mock.reset.mockRejectedValueOnce({ code: 'auth/network-request-failed' }).mockResolvedValueOnce(undefined)
+  render(<AuthScreen onBack={() => {}} onContinue={() => {}} />)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Esqueci minha senha' }))
+  fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'hero@example.com' } })
+  const submit = screen.getByRole('button', { name: 'Enviar link de redefinição' })
+  fireEvent.click(submit)
+  expect(await screen.findByRole('alert')).toHaveTextContent('tente novamente')
+  expect(screen.getByLabelText('E-mail')).toHaveValue('hero@example.com')
+  fireEvent.click(submit)
+  expect(await screen.findByText(/Se houver uma conta/)).toBeInTheDocument()
 })
