@@ -1,0 +1,8 @@
+[Unit]
+Description=Remove logs antigos do RPG Combat Manager
+
+[Service]
+Type=oneshot
+User=1000
+Group=1000
+ExecStart=/bin/bash /usr/local/libexec/rpg-combat-manager/limpar-logs.sh

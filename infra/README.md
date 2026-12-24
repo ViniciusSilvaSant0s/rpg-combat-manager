@@ -104,6 +104,35 @@ exige uma tag diferente da anterior, mas não verifica se ela já existe no
 registro: escolha uma tag nova. Se o envio falhar parcialmente, confira os
 pacotes enviados antes de tentar novamente.
 
+## Configurar os logs na VPS
+
+Antes de iniciar a primeira versão com logs, copie os arquivos abaixo da pasta
+`infra/` para a VPS e execute os comandos na pasta que contém as cópias.
+Faça esta configuração também em uma VPS existente antes de atualizar o Compose.
+
+```sh
+sudo install -d -o 1000 -g 1000 -m 0750 /var/log/rpg-combat-manager
+sudo install -D -m 0755 scripts/limpar-logs.sh /usr/local/libexec/rpg-combat-manager/limpar-logs.sh
+sudo install -m 0644 rpg-combat-manager-logs.service rpg-combat-manager-logs.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now rpg-combat-manager-logs.timer
+sudo systemctl start rpg-combat-manager-logs.service
+```
+
+O usuário `node` da imagem roda com UID/GID 1000 e grava arquivos JSON, um evento
+por linha, em `/var/log/rpg-combat-manager/error-AAAA-MM-DD.log` no host. A
+limpeza roda à meia-noite de São Paulo e conserva hoje e os dois dias anteriores.
+O timer fica no host e funciona mesmo com o backend parado. Verifique o próximo
+horário com `systemctl list-timers rpg-combat-manager-logs.timer`.
+
+Para investigar um erro, copie o valor de `X-Request-Id` da resposta no
+navegador e procure nos arquivos pela sessão SSH. O log inclui horário, rota
+quando disponível, status e informações da falha, como código e locais da pilha.
+
+```sh
+sudo grep -F -- 'ID_DA_REQUISICAO' /var/log/rpg-combat-manager/error-*.log
+```
+
 ## Primeira instalação na VPS
 
 Com Docker e Docker Compose instalados, crie `/opt/rpg-combat-manager/`, copie

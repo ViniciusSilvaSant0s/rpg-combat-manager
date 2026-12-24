@@ -1,3 +1,4 @@
+import { logRequestError } from './requestErrors.js';
 import type { RequestHandler } from 'express';
 import type { FeedbackRepository } from '../models/feedback.js';
 export function requireAdmin(repository: FeedbackRepository): RequestHandler {
@@ -8,7 +9,8 @@ export function requireAdmin(repository: FeedbackRepository): RequestHandler {
         return;
       }
       next();
-    } catch {
+    } catch (error) {
+      logRequestError(res, error, 500);
       res.sendStatus(500);
     }
   };
