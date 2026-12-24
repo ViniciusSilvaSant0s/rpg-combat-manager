@@ -10,13 +10,14 @@ afterEach(() => vi.unstubAllGlobals())
 test('creates a reusable sheet and displays it in both layouts', async () => {
   const item = { id: '00000000-0000-4000-8000-000000000001', name: 'Aria', type: 'player', characterId: null, maximumHitPoints: 12, armorClass: 15 }
   let created = false
-  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+  const fetchMock = vi.fn(async (_url, init) => {
     if (init?.method === 'POST') {
       created = true
       return { ok: true, status: 201, json: async () => item }
     }
     return { ok: true, status: 200, json: async () => ({ items: created ? [item] : [], total: Number(created) }) }
-  }))
+  })
+  vi.stubGlobal('fetch', fetchMock)
   render(<CombatantsProvider><SavedCombatantsScreen onBack={() => {}} /></CombatantsProvider>)
   expect(await screen.findByText(/ainda não tem combatentes/i)).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /criar combatente/i }))
@@ -25,7 +26,8 @@ test('creates a reusable sheet and displays it in both layouts', async () => {
   fireEvent.change(within(dialog).getByLabelText('Vida máxima'), { target: { value: '12' } })
   fireEvent.change(within(dialog).getByLabelText(/classe de armadura/i), { target: { value: '15' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar combatente' }))
-  expect(await screen.findByText('Aria')).toBeInTheDocument()
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Aria' })).toBeInTheDocument())
   fireEvent.change(screen.getByLabelText('Visualização'), { target: { value: 'list' } })
   expect(await screen.findByText('Aria')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Excluir' }))
@@ -125,5 +127,6 @@ test('previews and imports a shared combatant', async () => {
   expect(await screen.findByText('Aria')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Confirmar importação' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-  expect(await screen.findByText('Aria')).toBeInTheDocument()
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4))
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Aria' })).toBeInTheDocument())
 })
