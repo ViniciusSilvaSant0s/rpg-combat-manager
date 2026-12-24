@@ -1,3 +1,4 @@
+import { assignRequestId, handleRequestError } from './middlewares/requestErrors.js';
 import { feedback as defaultFeedback } from './repositories/feedback.js';
 import { pagination as defaultPagination } from './repositories/pagination.js';
 import type { FeedbackRepository } from './models/feedback.js';
@@ -16,8 +17,9 @@ import type { Combats } from './models/combat.js';
 
 export function createApp(deps: { verify: (token: string) => Promise<Identity>; profiles: Profiles; feedback?: FeedbackRepository; pagination?: Pagination; combatants?: Combatants; combats?: Combats; corsOrigin?: string }) {
   const app = express();
+  app.use(assignRequestId);
   if (deps.corsOrigin) {
-    app.use(cors({ origin: deps.corsOrigin, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], allowedHeaders: ['Content-Type', 'Authorization'] }));
+    app.use(cors({ origin: deps.corsOrigin, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], allowedHeaders: ['Content-Type', 'Authorization'], exposedHeaders: ['X-Request-Id'] }));
   }
   app.use(express.json());
   app.get('/health', (_request, response) => { response.json({ status: 'ok' }); });
@@ -29,6 +31,7 @@ export function createApp(deps: { verify: (token: string) => Promise<Identity>; 
     combats: deps.combats ?? defaultCombats,
   }));
   app.use((_request, response) => { response.status(404).json({ error: 'Not found' }); });
+  app.use(handleRequestError);
   return app;
 }
 export const app = createApp({ verify: verifyFirebaseToken, profiles, corsOrigin: process.env.CORS_ORIGIN });

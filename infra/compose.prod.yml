@@ -26,6 +26,13 @@ services:
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:?Configure FIREBASE_PROJECT_ID}
       CORS_ORIGIN: https://${DOMAIN:?Configure DOMAIN}
       PORT: 3000
+      TZ: America/Sao_Paulo
+    volumes:
+      - type: bind
+        source: /var/log/rpg-combat-manager
+        target: /app/logs
+        bind:
+          create_host_path: false
     depends_on:
       postgres:
         condition: service_healthy

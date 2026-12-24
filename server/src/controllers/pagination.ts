@@ -1,3 +1,4 @@
+import { logRequestError } from '../middlewares/requestErrors.js';
 import type { Request, Response } from 'express';
 import type { Pagination } from '../models/pagination.js';
 import * as service from '../services/pagination.js';
@@ -9,7 +10,8 @@ export async function sources(repository: Pagination, req: Request, res: Respons
       return;
     }
     res.json(result);
-  } catch {
+  } catch (error) {
+    logRequestError(res, error, 500);
     res.sendStatus(500);
   }
 }
@@ -21,7 +23,8 @@ export async function page(repository: Pagination, req: Request, res: Response) 
       return;
     }
     res.json(result);
-  } catch {
+  } catch (error) {
+    logRequestError(res, error, 500);
     res.status(500).json({ error: 'Não foi possível carregar a página.' });
   }
 }

@@ -1,3 +1,4 @@
+import { logRequestError } from '../middlewares/requestErrors.js';
 import type { Request, Response } from 'express';
 import type { FeedbackRepository } from '../models/feedback.js';
 import * as service from '../services/feedback.js';
@@ -13,7 +14,8 @@ export async function create(repo: FeedbackRepository, req: Request, res: Respon
       return;
     }
     res.sendStatus(201);
-  } catch {
+  } catch (error) {
+    logRequestError(res, error, 500);
     res.status(500).json({ error: 'Não foi possível enviar o feedback.' });
   }
 }
@@ -25,7 +27,8 @@ export async function list(repo: FeedbackRepository, req: Request, res: Response
       return;
     }
     res.json(await operation);
-  } catch {
+  } catch (error) {
+    logRequestError(res, error, 500);
     res.status(500).json({ error: 'Não foi possível carregar feedbacks.' });
   }
 }
@@ -37,7 +40,8 @@ export async function get(repo: FeedbackRepository, req: Request, res: Response)
       return;
     }
     res.json(result);
-  } catch {
+  } catch (error) {
+    logRequestError(res, error, 500);
     res.sendStatus(500);
   }
 }
